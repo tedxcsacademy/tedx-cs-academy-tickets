@@ -1,0 +1,30 @@
+{
+  "name": "tedx-cs-academy-tickets",
+  "version": "1.0.0",
+  "description": "TEDx CS Academy Coimbatore — Official Ticketing, Payment Verification, E-Ticket & Admin Database Platform",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "cf:dev": "npx wrangler dev",
+    "cf:db:init": "npx wrangler d1 execute tedx-cs-academy-db --remote --file=migrations/0001_init.sql",
+    "cf:deploy": "npx wrangler deploy"
+  },
+  "keywords": [
+    "tedx",
+    "cs-academy",
+    "ticketing",
+    "e-ticket",
+    "barcode",
+    "sqlite"
+  ],
+  "author": "TEDx CS Academy Coimbatore Tech Team",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.1.0",
+    "jsbarcode": "^3.12.1",
+    "multer": "^2.0.0",
+    "qrcode": "^1.5.4",
+    "qrcode-generator": "^2.0.4"
+  }
+}

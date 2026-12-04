@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My E-Ticket — TEDx CS Academy Coimbatore</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="navbar no-print">
+    <div class="navbar-inner">
+      <a href="/" id="nav-brand"></a>
+      <nav class="nav-links">
+        <a href="/" class="nav-link">Book Tickets</a>
+        <a href="/ticket.html" class="nav-link active">My E-Ticket</a>
+        <a href="/admin.html" class="nav-link">Admin &amp; Verifier</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top:36px;padding-bottom:64px;">
+    <!-- Lookup Bar -->
+    <div class="no-print" style="max-width:820px;margin:0 auto 28px;">
+      <div style="background:var(--bg-card);border:1px solid var(--border-strong);border-radius:18px;padding:22px;">
+        <h1 style="margin:0 0 6px;font-size:1.55rem;font-weight:900;">Retrieve &amp; Print Your <span style="color:var(--ted-red);">E-Ticket</span></h1>
+        <p style="margin:0 0 14px;font-size:0.88rem;color:var(--text-secondary);">
+          Enter your Unique Ticket ID (<code style="font-family:var(--font-mono);">TEDXCSA-26-...</code>), Booking Reference, Email, or Phone Number.
+        </p>
+        <form id="lookup-form" style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input id="lookup-input" class="input" style="flex:1;min-width:220px;" placeholder="e.g. TEDXCSA-26-A7K9M2 or email@example.com" />
+          <button type="submit" class="btn btn-primary">Find E-Ticket</button>
+        </form>
+        <div id="lookup-results" style="margin-top:14px;display:grid;gap:10px;"></div>
+      </div>
+    </div>
+
+    <!-- Active E-Ticket Display -->
+    <div id="ticket-stage" style="display:none;" class="eticket-wrapper">
+      <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <div style="font-size:0.86rem;color:var(--text-secondary);" id="live-poll-note"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.TicketApp.copyTicketId()">Copy Ticket ID</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.TicketApp.downloadPng()">Download PNG Pass</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+        </div>
+      </div>
+
+      <article class="eticket-card" id="eticket-card">
+        <div class="eticket-top-band">
+          <div id="ticket-brand-lockup"></div>
+          <div style="text-align:right;">
+            <div style="font-size:0.72rem;font-weight:800;letter-spacing:0.12em;color:#ff657f;text-transform:uppercase;" id="tk-theme">UNBOUND • 2026 EDITION</div>
+            <div style="margin-top:6px;" id="tk-status-badge"></div>
+          </div>
+        </div>
+
+        <div class="eticket-main">
+          <div>
+            <div class="eticket-k">DELEGATE / ATTENDEE</div>
+            <div style="font-size:1.75rem;font-weight:900;letter-spacing:-0.02em;line-height:1.15;margin-top:4px;" id="tk-name">—</div>
+            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <span class="tier-badge" style="margin:0;" id="tk-category">—</span>
+              <span style="font-size:0.84rem;color:var(--text-secondary);" id="tk-inst-summary">—</span>
+            </div>
+
+            <div class="eticket-kv-grid">
+              <div>
+                <div class="eticket-k">PASS TIER</div>
+                <div class="eticket-v" id="tk-tier">—</div>
+              </div>
+              <div>
+                <div class="eticket-k">AUDITORIUM ZONE</div>
+                <div class="eticket-v" style="color:#ff5d77;" id="tk-zone">—</div>
+              </div>
+              <div>
+                <div class="eticket-k">DATE OF BIRTH &amp; AGE</div>
+                <div class="eticket-v" id="tk-dob">—</div>
+              </div>
+              <div>
+                <div class="eticket-k">DIETARY / MERCH</div>
+                <div class="eticket-v" id="tk-dietary">—</div>
+              </div>
+              <div>
+                <div class="eticket-k">BOOKING REF &amp; UTR</div>
+                <div class="eticket-v" style="font-family:var(--font-mono);font-size:0.84rem;" id="tk-booking-utr">—</div>
+              </div>
+              <div>
+                <div class="eticket-k">ID / ROLL NO.</div>
+                <div class="eticket-v" style="font-family:var(--font-mono);font-size:0.86rem;" id="tk-roll">—</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="background:rgba(255,255,255,0.035);border:1px solid var(--border-subtle);border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+            <div>
+              <div class="eticket-k">EVENT DATE</div>
+              <div class="eticket-v" id="tk-event-date">—</div>
+            </div>
+            <div>
+              <div class="eticket-k">GATES OPEN &amp; SCHEDULE</div>
+              <div class="eticket-v" id="tk-event-time">—</div>
+            </div>
+            <div>
+              <div class="eticket-k">VENUE</div>
+              <div class="eticket-v" id="tk-venue">—</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;" id="tk-venue-addr">—</div>
+            </div>
+            <div style="padding-top:10px;border-top:1px solid var(--border-subtle);font-size:0.74rem;color:var(--text-muted);">
+              Carry valid School/College/Govt photo ID at entry gate.
+            </div>
+          </div>
+        </div>
+
+        <div id="tk-rejection-banner" style="display:none;margin:0 32px 18px;padding:12px 16px;border-radius:12px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.86rem;"></div>
+
+        <div class="eticket-perforation">
+          <div class="eticket-dash-line"></div>
+        </div>
+
+        <div class="eticket-stub">
+          <div class="eticket-barcode-box">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
+              <span style="font-size:0.72rem;font-weight:800;letter-spacing:0.1em;color:#555;text-transform:uppercase;">UNIQUE TICKET ID &amp; GATE BARCODE</span>
+              <span style="font-family:var(--font-mono);font-size:0.75rem;color:#666;" id="tk-sig">SIG: —</span>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:1.3rem;font-weight:900;color:#080808;letter-spacing:0.04em;margin-bottom:6px;" id="tk-id-display">—</div>
+            <svg id="barcode-svg"></svg>
+          </div>
+
+          <div class="eticket-qr-box">
+            <img id="tk-qr-img" src="" alt="Ticket Verification QR" />
+            <div style="font-size:0.68rem;font-weight:800;color:#444;margin-top:4px;letter-spacing:0.06em;">SCAN AT GATE</div>
+          </div>
+        </div>
+      </article>
+
+      <div class="no-print" style="text-align:center;margin-top:18px;font-size:0.8rem;color:var(--text-muted);" id="tk-disclaimer">
+        x = independently organized TED event.
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <div id="ticket-empty" style="max-width:820px;margin:24px auto;text-align:center;padding:42px 24px;border-radius:18px;border:1px dashed var(--border-strong);color:var(--text-secondary);">
+      <div style="font-size:1.1rem;font-weight:700;color:#fff;margin-bottom:6px;">No Ticket Selected Yet</div>
+      <div style="font-size:0.9rem;">Search above using your Ticket ID, Booking Reference, Email, or Phone — or <a href="/" style="color:var(--ted-red);font-weight:700;">book a new pass here</a>.</div>
+    </div>
+  </main>
+
+  <script src="/vendor/JsBarcode.all.min.js"></script>
+  <script src="/js/brand.js"></script>
+  <script src="/js/ticket.js"></script>
+</body>
+</html>

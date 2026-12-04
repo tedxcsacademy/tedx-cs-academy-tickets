@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TEDx CS Academy Coimbatore — Official Ticket Booking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="navbar-inner">
+      <a href="/" id="nav-brand"></a>
+      <nav class="nav-links">
+        <a href="#passes" class="nav-link">Passes</a>
+        <a href="#book" class="nav-link">Book Tickets</a>
+        <a href="/ticket.html" class="nav-link">My E-Ticket</a>
+        <a href="/admin.html" class="nav-link">Admin &amp; Verifier</a>
+        <a href="#book" class="nav-link nav-cta">Get Passes</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-glow"></div>
+    <!-- Iconic TEDx Geometric X Backdrop -->
+    <svg class="hero-bg-x" viewBox="0 0 400 400" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="tedxGrad" x1="0" y1="0" x2="400" y2="400" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#EB0028" />
+          <stop offset="100%" stop-color="#45000B" />
+        </linearGradient>
+      </defs>
+      <path d="M40 40 L165 200 L40 360 L118 360 L200 250 L282 360 L360 360 L235 200 L360 40 L282 40 L200 150 L118 40 Z" fill="url(#tedxGrad)" />
+      <circle cx="200" cy="200" r="185" stroke="#EB0028" stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="6 8" />
+    </svg>
+
+    <div class="container hero-grid">
+      <div>
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span id="hero-theme-pill">2026 EDITION • OFFICIAL TICKETING</span>
+        </div>
+        <h1 class="hero-title">
+          Ideas Worth <span class="accent">Spreading.</span><br />
+          <span id="hero-theme-title">UNBOUND</span>
+        </h1>
+        <p class="hero-subtitle" id="hero-theme-subtitle">
+          Join visionaries, student changemakers, scientists, and creators at TEDx CS Academy Coimbatore for a full day of live talks, performances, and unforgettable conversations.
+        </p>
+
+        <div class="hero-meta-row">
+          <div class="meta-pill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span id="hero-date">Friday, December 18, 2026</span>
+          </div>
+          <div class="meta-pill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <span id="hero-time">09:00 AM – 04:30 PM IST</span>
+          </div>
+          <div class="meta-pill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span id="hero-venue">CS Hall, CS Academy Coimbatore</span>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <a href="#book" class="btn btn-primary">
+            Book Your E-Ticket
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </a>
+          <a href="/ticket.html" class="btn btn-secondary">
+            Already Booked? Download E-Ticket
+          </a>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+          <span style="font-size:0.78rem;font-weight:800;letter-spacing:0.08em;color:var(--text-muted);text-transform:uppercase;">Countdown to Doors Open</span>
+          <span class="status-pill status-VERIFIED" style="font-size:0.68rem;">Registration Live</span>
+        </div>
+
+        <div class="countdown-grid" id="countdown-grid">
+          <div class="countdown-cell"><span class="countdown-val" id="cd-days">--</span><span class="countdown-lbl">Days</span></div>
+          <div class="countdown-cell"><span class="countdown-val" id="cd-hours">--</span><span class="countdown-lbl">Hours</span></div>
+          <div class="countdown-cell"><span class="countdown-val" id="cd-mins">--</span><span class="countdown-lbl">Mins</span></div>
+          <div class="countdown-cell"><span class="countdown-val" id="cd-secs">--</span><span class="countdown-lbl">Secs</span></div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:0.86rem;">
+          <span style="color:var(--text-secondary);font-weight:600;">Auditorium Seat Allocation</span>
+          <span style="font-weight:800;"><span id="seats-remaining">--</span> / <span id="seats-total">--</span> left</span>
+        </div>
+        <div class="capacity-bar-wrap">
+          <div class="capacity-bar-fill" id="capacity-fill" style="width: 0%;"></div>
+        </div>
+        <p style="margin:8px 0 0;font-size:0.78rem;color:var(--text-muted);">
+          Includes official TEDx badge, barcode E-Ticket, refreshments, lunch &amp; certificate.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PASSES SECTION -->
+  <section class="section" id="passes">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Choose Your <span style="color:var(--ted-red);">TEDx</span> Pass</h2>
+          <p class="section-desc">Subsidized passes for CS Academy students, partner school/college delegates, parents, and VIP patrons.</p>
+        </div>
+        <a href="/ticket.html" class="btn btn-ghost btn-sm">Verify / Lookup Existing Ticket →</a>
+      </div>
+
+      <div class="tiers-grid" id="tiers-grid">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE BOOKING WORKFLOW -->
+  <section class="section" id="book" style="padding-top:16px;">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Reserve &amp; Collect E-Ticket</h2>
+          <p class="section-desc">Complete your attendee details, transfer via Bank / UPI QR, and receive your Unique ID &amp; Scannable Barcode E-Ticket.</p>
+        </div>
+      </div>
+
+      <div class="booking-shell" id="booking-shell">
+        <div class="stepper-bar">
+          <div class="step-tab active" data-step="1" onclick="window.BookingApp.goStep(1)">
+            <span class="step-num">1</span>
+            <span>Select Pass &amp; Seats</span>
+          </div>
+          <div class="step-tab" data-step="2" onclick="window.BookingApp.goStep(2)">
+            <span class="step-num">2</span>
+            <span>Attendee &amp; Student Details</span>
+          </div>
+          <div class="step-tab" data-step="3" onclick="window.BookingApp.goStep(3)">
+            <span class="step-num">3</span>
+            <span>Bank / UPI QR &amp; Verification</span>
+          </div>
+        </div>
+
+        <div class="booking-body">
+          <!-- STEP 1 -->
+          <div id="step-panel-1">
+            <div class="form-grid" style="align-items:center;">
+              <div class="field">
+                <label for="step1-tier">Selected Ticket Tier <span class="req">*</span></label>
+                <select id="step1-tier" class="select"></select>
+              </div>
+              <div class="field">
+                <label for="step1-qty">Number of Tickets (Attendees) <span class="req">*</span></label>
+                <select id="step1-qty" class="select">
+                  <option value="1">1 Ticket</option>
+                  <option value="2">2 Tickets</option>
+                  <option value="3">3 Tickets</option>
+                  <option value="4">4 Tickets</option>
+                  <option value="5">5 Tickets</option>
+                  <option value="6">6 Tickets</option>
+                  <option value="8">8 Tickets</option>
+                  <option value="10">10 Tickets</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:22px;padding:20px;border-radius:16px;background:var(--bg-card);border:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+              <div>
+                <div style="font-size:0.8rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">Order Summary</div>
+                <div style="font-size:1.15rem;font-weight:800;margin-top:4px;" id="summary-tier-label">—</div>
+                <div style="font-size:0.85rem;color:var(--text-secondary);" id="summary-zone-label">—</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">Total Payable</div>
+                <div style="font-size:2.1rem;font-weight:900;color:var(--ted-red);" id="summary-total">₹0</div>
+              </div>
+            </div>
+
+            <div style="margin-top:24px;display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn-primary" onclick="window.BookingApp.nextToStep2()">
+                Continue to Attendee Details →
+              </button>
+            </div>
+          </div>
+
+          <!-- STEP 2 -->
+          <div id="step-panel-2" style="display:none;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;">
+              <div>
+                <h3 style="margin:0;font-size:1.2rem;font-weight:800;">Attendee Registration Details</h3>
+                <p style="margin:4px 0 0;font-size:0.85rem;color:var(--text-secondary);">Required for TEDx delegate badges, student verification, catering &amp; gate security.</p>
+              </div>
+              <button type="button" id="copy-primary-btn" class="btn btn-ghost btn-sm" style="display:none;" onclick="window.BookingApp.copyPrimaryToAll()">
+                Copy Contact &amp; Emergency Info to All
+              </button>
+            </div>
+
+            <div id="attendees-container"></div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(1)">← Back to Passes</button>
+              <button type="button" class="btn btn-primary" onclick="window.BookingApp.nextToStep3()">
+                Proceed to Payment &amp; QR →
+              </button>
+            </div>
+          </div>
+
+          <!-- STEP 3 -->
+          <div id="step-panel-3" style="display:none;">
+            <div class="payment-grid">
+              <!-- Bank & QR Column -->
+              <div class="bank-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span class="tier-badge" style="margin:0;">STEP A • PAY EXACT AMOUNT</span>
+                  <span style="font-size:1.5rem;font-weight:900;color:var(--ted-red);" id="pay-amount-display">₹0</span>
+                </div>
+                <p style="font-size:0.86rem;color:var(--text-secondary);margin:12px 0;" id="pay-instructions"></p>
+
+                <div style="text-align:center;">
+                  <div style="display:inline-flex;gap:6px;margin-bottom:4px;" id="qr-mode-switch">
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-custom" onclick="window.BookingApp.setQrMode('custom')" style="display:none;">Official Bank QR</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-dynamic" onclick="window.BookingApp.setQrMode('dynamic')">UPI Exact-Amount QR</button>
+                  </div>
+                  <div>
+                    <div class="qr-frame">
+                      <img id="payment-qr-img" src="" alt="TEDx CS Academy Payment QR Code" />
+                      <span style="font-size:0.75rem;font-weight:800;color:#111;" id="qr-caption">Scan with GPay / PhonePe / Paytm / BHIM</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top:8px;">
+                  <div class="bank-row">
+                    <span class="bank-key">Account Holder</span>
+                    <span class="bank-val"><span id="bk-acc-name">—</span></span>
+                  </div>
+                  <div class="bank-row">
+                    <span class="bank-key">Bank &amp; Branch</span>
+                    <span class="bank-val"><span id="bk-bank-name">—</span></span>
+                  </div>
+                  <div class="bank-row">
+                    <span class="bank-key">Account Number</span>
+                    <span class="bank-val">
+                      <span id="bk-acc-num">—</span>
+                      <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('accountNumber')">Copy</button>
+                    </span>
+                  </div>
+                  <div class="bank-row">
+                    <span class="bank-key">IFSC Code</span>
+                    <span class="bank-val">
+                      <span id="bk-ifsc">—</span>
+                      <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('ifsc')">Copy</button>
+                    </span>
+                  </div>
+                  <div class="bank-row">
+                    <span class="bank-key">UPI ID</span>
+                    <span class="bank-val">
+                      <span id="bk-upi">—</span>
+                      <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('upiId')">Copy</button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Payment Proof Form Column -->
+              <div class="bank-card">
+                <span class="tier-badge" style="margin:0 0 12px;">STEP B • SUBMIT PAYMENT PROOF</span>
+                <h3 style="margin:0 0 6px;font-size:1.15rem;font-weight:800;">Verify Your Transfer</h3>
+                <p style="margin:0 0 18px;font-size:0.84rem;color:var(--text-secondary);">
+                  Enter your transaction reference / UTR number so our finance team can verify and activate your E-Ticket barcode.
+                </p>
+
+                <div class="form-grid">
+                  <div class="field col-span-full">
+                    <label for="pay-method">Payment Method <span class="req">*</span></label>
+                    <select id="pay-method" class="select">
+                      <option value="UPI">UPI (GPay / PhonePe / Paytm / BHIM)</option>
+                      <option value="NEFT / IMPS">Bank Transfer (NEFT / IMPS / RTGS)</option>
+                      <option value="Bank Cash Deposit">Bank Branch Deposit</option>
+                      <option value="Campus Desk">CS Academy Organizing Desk</option>
+                    </select>
+                  </div>
+
+                  <div class="field col-span-full">
+                    <label for="pay-utr">UTR / Transaction Reference ID <span class="req">*</span></label>
+                    <input id="pay-utr" class="input" placeholder="e.g. 423198765432 or UPI Ref No." maxlength="60" />
+                  </div>
+
+                  <div class="field col-span-full">
+                    <label for="pay-date">Payment Date &amp; Time</label>
+                    <input id="pay-date" type="datetime-local" class="input" />
+                  </div>
+
+                  <div class="field col-span-full">
+                    <label>Payment Screenshot / Receipt (Recommended)</label>
+                    <div class="upload-zone" id="screenshot-dropzone">
+                      <input type="file" id="pay-screenshot" accept="image/png,image/jpeg,image/webp,application/pdf" hidden />
+                      <div id="screenshot-placeholder">
+                        <div style="font-weight:700;font-size:0.9rem;">Click or drop payment screenshot here</div>
+                        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">PNG, JPG, WEBP or PDF (Max 6 MB)</div>
+                      </div>
+                      <div id="screenshot-preview-wrap" style="display:none;">
+                        <img id="screenshot-preview-img" src="" alt="Preview" style="max-height:150px;border-radius:10px;margin-bottom:8px;" />
+                        <div id="screenshot-filename" style="font-size:0.8rem;color:var(--green);font-weight:700;"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="field col-span-full">
+                    <label for="pay-note">Sender Name / Remarks (Optional)</label>
+                    <input id="pay-note" class="input" placeholder="e.g. Paid from father's GPay account (Ramesh K)" maxlength="200" />
+                  </div>
+                </div>
+
+                <div style="margin-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(2)">← Back</button>
+                  <button type="button" class="btn btn-primary" id="submit-booking-btn" onclick="window.BookingApp.submitBooking()">
+                    Complete Booking &amp; Generate E-Ticket
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOOKING RESULT PANEL -->
+          <div id="step-panel-result" style="display:none;">
+            <div style="text-align:center;max-width:680px;margin:0 auto 28px;">
+              <div class="eyebrow" style="margin-bottom:12px;">
+                <span class="eyebrow-dot"></span>
+                <span>BOOKING REGISTERED</span>
+              </div>
+              <h2 style="margin:0 0 8px;font-size:1.95rem;font-weight:900;">Your TEDx Pass Has Been Issued!</h2>
+              <p style="margin:0;color:var(--text-secondary);" id="result-subtitle"></p>
+              <div style="margin-top:14px;display:inline-flex;gap:12px;align-items:center;padding:10px 18px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border-strong);">
+                <span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">BOOKING REF:</span>
+                <span style="font-family:var(--font-mono);font-weight:800;font-size:1.05rem;" id="result-booking-ref">—</span>
+              </div>
+            </div>
+
+            <div id="result-tickets-list" style="display:grid;gap:14px;max-width:740px;margin:0 auto;"></div>
+
+            <div style="text-align:center;margin-top:26px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+              <a id="result-primary-ticket-link" href="/ticket.html" class="btn btn-primary">Open Full Printable E-Ticket &amp; Barcode →</a>
+              <button type="button" class="btn btn-secondary" onclick="window.BookingApp.resetBooking()">Book Another Ticket</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+      <div>
+        <div id="footer-brand" style="margin-bottom:8px;"></div>
+        <div id="footer-disclaimer">x = independently organized TED event. Operated under license from TED.</div>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;font-weight:600;">
+        <a href="/ticket.html">E-Ticket Lookup</a>
+        <a href="/admin.html">Organizer Admin</a>
+        <span id="footer-contact">tedx@csacademy.in</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/js/brand.js"></script>
+  <script src="/js/booking.js"></script>
+</body>
+</html>

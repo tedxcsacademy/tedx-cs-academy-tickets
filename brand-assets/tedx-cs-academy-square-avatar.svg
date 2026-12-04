@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#28040C" />
+      <stop offset="100%" stop-color="#070709" />
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#g)" />
+  <rect x="0" y="0" width="1024" height="14" fill="#EB0028" />
+  <g text-anchor="middle">
+    <text x="480" y="455" font-family="Helvetica Neue, Arial Black, Inter, sans-serif" font-weight="900" font-size="210" letter-spacing="-8" fill="#FFFFFF">TED</text>
+    <text x="716" y="380" font-family="Helvetica Neue, Arial Black, Inter, sans-serif" font-weight="900" font-size="138" fill="#EB0028">x</text>
+    <text x="512" y="578" font-family="Helvetica Neue, Inter, Arial, sans-serif" font-weight="800" font-size="82" letter-spacing="-1" fill="#FFFFFF">CS Academy</text>
+    <text x="512" y="646" font-family="Helvetica Neue, Inter, Arial, sans-serif" font-weight="700" font-size="42" letter-spacing="9" fill="#B4B4C0">COIMBATORE</text>
+    <line x1="250" y1="712" x2="774" y2="712" stroke="#EB0028" stroke-opacity="0.55" stroke-width="3" />
+    <text x="512" y="772" font-family="Helvetica Neue, Inter, Arial, sans-serif" font-weight="600" font-size="26" fill="#B4B4C0">
+      <tspan fill="#EB0028" font-weight="800">x</tspan> = independently organized TED event
+    </text>
+  </g>
+</svg>

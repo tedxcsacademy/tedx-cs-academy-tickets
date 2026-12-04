@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin &amp; Gate Verifier — TEDx CS Academy Coimbatore</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="navbar-inner">
+      <a href="/" id="nav-brand"></a>
+      <nav class="nav-links">
+        <a href="/" class="nav-link">Booking Site</a>
+        <a href="/ticket.html" class="nav-link">E-Ticket Lookup</a>
+        <a href="/admin.html" class="nav-link active">Admin Portal</a>
+        <button type="button" id="logout-btn" class="btn btn-ghost btn-sm" style="display:none;" onclick="window.AdminApp.logout()">Log Out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top:34px;padding-bottom:64px;">
+    <!-- LOGIN CARD -->
+    <div id="login-view" style="max-width:440px;margin:60px auto;">
+      <div class="bank-card">
+        <span class="tier-badge">ORGANIZER ACCESS</span>
+        <h1 style="margin:0 0 8px;font-size:1.55rem;font-weight:900;">Admin &amp; Database Portal</h1>
+        <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary);">
+          Verify bank/UPI payments, manage attendee database, configure your Bank QR code, and scan E-Tickets at the auditorium gate.
+        </p>
+        <form id="admin-login-form">
+          <div class="field" style="margin-bottom:16px;">
+            <label for="admin-passcode">Organizer Passcode</label>
+            <input id="admin-passcode" type="password" class="input" placeholder="Enter admin passcode" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Unlock Admin Dashboard</button>
+        </form>
+        <p style="margin:14px 0 0;font-size:0.78rem;color:var(--text-muted);">
+          Default initial passcode: <code style="font-family:var(--font-mono);color:#fff;">tedxcsa2026</code> (change in Settings tab).
+        </p>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashboard-view" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px;">
+        <div>
+          <h1 style="margin:0;font-size:1.7rem;font-weight:900;">TEDx CS Academy <span style="color:var(--ted-red);">Command Center</span></h1>
+          <p style="margin:4px 0 0;font-size:0.86rem;color:var(--text-secondary);">Live SQLite Database • Payment Verification • Gate Barcode Verifier</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.refresh()">↻ Refresh Data</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('csv')">⬇ Export CSV</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('json')">⬇ Export JSON</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.downloadExport('sqlite')">⬇ SQLite .db</button>
+        </div>
+      </div>
+
+      <!-- ANALYTICS -->
+      <div class="stats-row" id="admin-stats-row"></div>
+
+      <!-- TABS -->
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn active" data-tab="payments" onclick="window.AdminApp.switchTab('payments')">
+          Payment Verification <span id="pending-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="database" onclick="window.AdminApp.switchTab('database')">Attendee Database</button>
+        <button type="button" class="tab-btn" data-tab="scanner" onclick="window.AdminApp.switchTab('scanner')">Gate Scanner &amp; Verifier</button>
+        <button type="button" class="tab-btn" data-tab="settings" onclick="window.AdminApp.switchTab('settings')">Bank, QR &amp; Event Setup</button>
+        <button type="button" class="tab-btn" data-tab="audit" onclick="window.AdminApp.switchTab('audit')">Analytics &amp; Audit</button>
+      </div>
+
+      <!-- TAB 1: PAYMENT VERIFICATION -->
+      <section id="tab-payments" class="admin-tab-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-primary pay-filter-btn" data-filter="PENDING_VERIFICATION" onclick="window.AdminApp.setBookingFilter('PENDING_VERIFICATION')">Pending</button>
+            <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="VERIFIED" onclick="window.AdminApp.setBookingFilter('VERIFIED')">Verified</button>
+            <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="REJECTED" onclick="window.AdminApp.setBookingFilter('REJECTED')">Rejected</button>
+            <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="ALL" onclick="window.AdminApp.setBookingFilter('ALL')">All Bookings</button>
+          </div>
+          <input id="booking-search" class="input" style="max-width:300px;" placeholder="Search UTR, booking ref, name..." />
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Booking Ref</th>
+                <th>Primary Contact</th>
+                <th>Tier &amp; Qty</th>
+                <th>Amount</th>
+                <th>UTR / Payment Info</th>
+                <th>Proof</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="bookings-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: FULL ATTENDEE DATABASE -->
+      <section id="tab-database" class="admin-tab-panel" style="display:none;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <input id="db-search" class="input" style="flex:1;min-width:220px;" placeholder="Search name, Ticket ID, email, phone, school/roll no, UTR..." />
+          <select id="db-filter-status" class="select" style="width:190px;">
+            <option value="ALL">All Statuses</option>
+            <option value="VERIFIED">Verified Only</option>
+            <option value="PENDING_VERIFICATION">Pending Only</option>
+            <option value="REJECTED">Rejected Only</option>
+            <option value="CHECKED_IN">Checked In</option>
+          </select>
+          <select id="db-filter-category" class="select" style="width:230px;">
+            <option value="ALL">All Categories</option>
+            <option value="CS Academy Student">CS Academy Student</option>
+            <option value="External Student (School / College)">External Student</option>
+            <option value="CS Academy Parent / Alumni">Parent / Alumni</option>
+            <option value="Faculty / Staff">Faculty / Staff</option>
+            <option value="General Guest / Professional">General Guest</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Attendee</th>
+                <th>DOB &amp; Age</th>
+                <th>Contact</th>
+                <th>Category &amp; Institution</th>
+                <th>Roll / ID</th>
+                <th>Dietary &amp; Merch</th>
+                <th>Emergency Contact</th>
+                <th>Pass &amp; UTR</th>
+                <th>Status / Gate</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tickets-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: GATE CHECK-IN & VERIFIER -->
+      <section id="tab-scanner" class="admin-tab-panel" style="display:none;">
+        <div class="payment-grid">
+          <div class="bank-card">
+            <span class="tier-badge">GATE VERIFICATION</span>
+            <h2 style="margin:0 0 8px;font-size:1.3rem;font-weight:800;">Scan Barcode / QR or Enter Ticket ID</h2>
+            <p style="margin:0 0 16px;font-size:0.86rem;color:var(--text-secondary);">
+              Works with USB barcode scanners, manual Ticket ID entry, or your device camera.
+            </p>
+
+            <form id="gate-scan-form" style="display:flex;gap:10px;flex-wrap:wrap;">
+              <input id="gate-code-input" class="input" style="flex:1;min-width:200px;font-family:var(--font-mono);" placeholder="TEDXCSA-26-XXXXXX or scan QR/Barcode" autofocus />
+              <button type="submit" class="btn btn-primary">Verify Ticket</button>
+            </form>
+
+            <label style="display:inline-flex;align-items:center;gap:8px;margin-top:12px;font-size:0.84rem;color:var(--text-secondary);cursor:pointer;">
+              <input type="checkbox" id="gate-auto-checkin" checked />
+              Auto-mark Verified tickets as Checked-In immediately on scan
+            </label>
+
+            <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong style="font-size:0.9rem;">Camera QR / Barcode Scanner</strong>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-start-cam" onclick="window.AdminApp.startCameraScanner()">Start Camera</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-stop-cam" style="display:none;" onclick="window.AdminApp.stopCameraScanner()">Stop</button>
+                </div>
+              </div>
+              <video id="scanner-video" autoplay playsinline muted style="display:none;width:100%;max-height:260px;border-radius:12px;background:#000;object-fit:cover;"></video>
+              <div id="scanner-cam-note" style="font-size:0.78rem;color:var(--text-muted);"></div>
+            </div>
+          </div>
+
+          <div class="bank-card" id="gate-result-card">
+            <span class="tier-badge">SCAN RESULT</span>
+            <div id="gate-result-body" style="color:var(--text-muted);font-size:0.92rem;padding:24px 0;">
+              Awaiting scan or Ticket ID lookup...
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: BANK, QR & EVENT SETTINGS -->
+      <section id="tab-settings" class="admin-tab-panel" style="display:none;">
+        <div class="payment-grid">
+          <!-- Bank & QR Setup -->
+          <div class="bank-card">
+            <span class="tier-badge">PAYMENT COLLECTION SETUP</span>
+            <h2 style="margin:0 0 14px;font-size:1.25rem;font-weight:800;">Bank Details &amp; Custom QR Code</h2>
+
+            <div style="padding:16px;border-radius:14px;background:var(--bg-obsidian);border:1px solid var(--border-subtle);margin-bottom:18px;">
+              <div style="font-weight:700;font-size:0.9rem;margin-bottom:8px;">Custom Payment QR Code Image</div>
+              <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+                <div style="width:120px;height:120px;background:#fff;border-radius:12px;display:grid;place-items:center;overflow:hidden;padding:6px;">
+                  <img id="cfg-qr-preview" src="" alt="No custom QR" style="max-width:100%;max-height:100%;display:none;" />
+                  <span id="cfg-qr-empty" style="font-size:0.72rem;color:#444;text-align:center;font-weight:700;">Auto UPI QR Active</span>
+                </div>
+                <div style="flex:1;min-width:190px;">
+                  <input type="file" id="cfg-qr-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('cfg-qr-file').click()">Upload Your Bank QR</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="cfg-qr-clear" style="display:none;" onclick="window.AdminApp.clearCustomQr()">Remove QR</button>
+                  </div>
+                  <p style="margin:8px 0 0;font-size:0.78rem;color:var(--text-muted);">
+                    Upload your exact GPay / Bank merchant QR image. If none is uploaded, the site auto-generates a UPI QR using your UPI ID below.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field col-span-full">
+                <label>Account Holder Name</label>
+                <input id="cfg-bank-accname" class="input" />
+              </div>
+              <div class="field">
+                <label>Bank Name</label>
+                <input id="cfg-bank-name" class="input" />
+              </div>
+              <div class="field">
+                <label>Branch</label>
+                <input id="cfg-bank-branch" class="input" />
+              </div>
+              <div class="field">
+                <label>Account Number</label>
+                <input id="cfg-bank-accnum" class="input" style="font-family:var(--font-mono);" />
+              </div>
+              <div class="field">
+                <label>IFSC Code</label>
+                <input id="cfg-bank-ifsc" class="input" style="font-family:var(--font-mono);" />
+              </div>
+              <div class="field col-span-full">
+                <label>UPI ID</label>
+                <input id="cfg-bank-upi" class="input" style="font-family:var(--font-mono);" />
+              </div>
+              <div class="field col-span-full">
+                <label>Payment Instructions Shown to Buyers</label>
+                <textarea id="cfg-bank-instructions" class="textarea" rows="3"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Event & Security Setup -->
+          <div class="bank-card">
+            <span class="tier-badge">EVENT &amp; SECURITY SETUP</span>
+            <h2 style="margin:0 0 14px;font-size:1.25rem;font-weight:800;">Event Info, Capacity &amp; Passcode</h2>
+
+            <div class="form-grid">
+              <div class="field">
+                <label>Theme Title</label>
+                <input id="cfg-ev-theme" class="input" />
+              </div>
+              <div class="field">
+                <label>Total Seat Capacity</label>
+                <input id="cfg-ev-capacity" type="number" class="input" />
+              </div>
+              <div class="field col-span-full">
+                <label>Theme Subtitle</label>
+                <input id="cfg-ev-subtitle" class="input" />
+              </div>
+              <div class="field">
+                <label>Display Date</label>
+                <input id="cfg-ev-datedisp" class="input" />
+              </div>
+              <div class="field">
+                <label>Countdown Date (YYYY-MM-DD)</label>
+                <input id="cfg-ev-dateiso" type="date" class="input" />
+              </div>
+              <div class="field">
+                <label>Event Time</label>
+                <input id="cfg-ev-time" class="input" />
+              </div>
+              <div class="field">
+                <label>Gates Open</label>
+                <input id="cfg-ev-gates" class="input" />
+              </div>
+              <div class="field">
+                <label>Venue Name</label>
+                <input id="cfg-ev-venue" class="input" />
+              </div>
+              <div class="field">
+                <label>Contact Email</label>
+                <input id="cfg-ev-email" class="input" />
+              </div>
+              <div class="field col-span-full">
+                <label>Venue Full Address</label>
+                <input id="cfg-ev-addr" class="input" />
+              </div>
+              <div class="field col-span-full">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" id="cfg-ev-manual" />
+                  Require manual Admin verification before E-Ticket flips to VERIFIED (Recommended)
+                </label>
+              </div>
+              <div class="field col-span-full">
+                <label>Change Admin Passcode (Leave blank to keep current)</label>
+                <input id="cfg-new-passcode" type="password" class="input" placeholder="New passcode (min 4 chars)" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ticket Tiers Editor -->
+        <div class="bank-card" style="margin-top:20px;">
+          <h3 style="margin:0 0 14px;font-size:1.15rem;font-weight:800;">Ticket Tiers &amp; Pricing</h3>
+          <div id="cfg-tiers-list" style="display:grid;gap:12px;"></div>
+          <div style="margin-top:20px;display:flex;justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" onclick="window.AdminApp.saveAllSettings()">Save All Bank, Event &amp; Tier Settings</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ANALYTICS & AUDIT -->
+      <section id="tab-audit" class="admin-tab-panel" style="display:none;">
+        <div class="payment-grid" style="margin-bottom:20px;">
+          <div class="bank-card">
+            <h3 style="margin:0 0 12px;font-size:1.05rem;">Attendee Category Breakdown</h3>
+            <div id="breakdown-category" style="display:grid;gap:8px;"></div>
+          </div>
+          <div class="bank-card">
+            <h3 style="margin:0 0 12px;font-size:1.05rem;">Catering / Dietary Breakdown</h3>
+            <div id="breakdown-dietary" style="display:grid;gap:8px;"></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Action</th>
+                <th>Actor</th>
+                <th>Target</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- PROOF / DETAIL MODAL -->
+  <div class="modal-backdrop" id="admin-modal">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:1.2rem;font-weight:800;" id="modal-title">Details</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.closeModal()">Close ✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/js/brand.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>
