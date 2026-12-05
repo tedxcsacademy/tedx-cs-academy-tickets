@@ -748,6 +748,18 @@ window.AdminApp = (() => {
             <label>Seat Zone</label>
             <input class="input tier-inp" data-k="seatZone" value="${escapeHtml(t.seatZone || '')}" />
           </div>
+          <div class="field">
+            <label>Sale Window Start (ISO +05:30)</label>
+            <input class="input tier-inp" data-k="saleStart" value="${escapeHtml(t.saleStart || '')}" placeholder="2026-12-06T00:00:00+05:30" style="font-family:var(--font-mono);font-size:0.8rem;" />
+          </div>
+          <div class="field">
+            <label>Sale Window End (ISO +05:30)</label>
+            <input class="input tier-inp" data-k="saleEnd" value="${escapeHtml(t.saleEnd || '')}" placeholder="2026-12-12T23:59:59+05:30" style="font-family:var(--font-mono);font-size:0.8rem;" />
+          </div>
+          <div class="field">
+            <label>Window Label</label>
+            <input class="input tier-inp" data-k="windowLabel" value="${escapeHtml(t.windowLabel || '')}" placeholder="Dec 6 – Dec 12" />
+          </div>
           <div class="field" style="justify-content:flex-end;">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:22px;">
               <input type="checkbox" class="tier-inp" data-k="active" ${t.active !== false ? 'checked' : ''} />

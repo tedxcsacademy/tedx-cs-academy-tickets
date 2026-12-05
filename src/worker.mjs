@@ -39,8 +39,11 @@ const DEFAULT_CONFIG = {
       price: 1199,
       originalPrice: 1399,
       quota: 100,
+      saleStart: '2026-12-06T00:00:00+05:30',
+      saleEnd: '2026-12-12T23:59:59+05:30',
+      windowLabel: 'Dec 6 – Dec 12',
       seatZone: 'CS Hall Main Arena',
-      description: 'Limited early-bird offer for students, parents, and guests. Save ₹200 off the regular ₹1,399 pass.',
+      description: 'Early Bird access open Dec 6 – Dec 12, 2026. Save ₹200 off the regular ₹1,399 pass.',
       perks: [
         'Full-day access to all TEDx talks & live performances',
         'Official TEDx CS Academy delegate kit & badge',
@@ -52,12 +55,15 @@ const DEFAULT_CONFIG = {
     {
       id: 'standard',
       name: 'Standard Pass',
-      badge: 'REGULAR PRICE',
+      badge: 'REGULAR PASS',
       price: 1399,
       originalPrice: null,
       quota: 100,
+      saleStart: '2026-12-13T00:00:00+05:30',
+      saleEnd: '2026-12-17T23:59:59+05:30',
+      windowLabel: 'Dec 13 – Dec 17',
       seatZone: 'CS Hall Main Arena',
-      description: 'Standard general admission pass to TEDx CS Academy Coimbatore at CS Hall.',
+      description: 'Regular admission pass open Dec 13 – Dec 17, 2026 at CS Hall.',
       perks: [
         'Full-day access to all TEDx talks & live performances',
         'Official TEDx CS Academy delegate kit & badge',
@@ -596,6 +602,13 @@ export default {
         const tiers = await getSetting(db, 'tiers', DEFAULT_CONFIG.tiers);
         const tier = tiers.find((t) => t.id === tierId && t.active !== false);
         if (!tier) return json({ error: 'Selected ticket tier is unavailable.' }, 400);
+        const nowMs = Date.now();
+        if (tier.saleStart && nowMs < Date.parse(tier.saleStart)) {
+          return json({ error: `${tier.name} opens on ${tier.windowLabel || tier.saleStart}.` }, 400);
+        }
+        if (tier.saleEnd && nowMs > Date.parse(tier.saleEnd)) {
+          return json({ error: `${tier.name} sale window has ended.` }, 400);
+        }
 
         const validatedAttendees = [];
         for (let i = 0; i < attendees.length; i++) {

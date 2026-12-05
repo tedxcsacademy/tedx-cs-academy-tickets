@@ -20,6 +20,52 @@ window.BookingApp = (() => {
     'General Guest / Professional'
   ];
 
+  const DEFAULT_TIER_WINDOWS = {
+    'early-bird': {
+      saleStart: '2026-12-06T00:00:00+05:30',
+      saleEnd: '2026-12-12T23:59:59+05:30',
+      windowLabel: 'Dec 6 – Dec 12'
+    },
+    standard: {
+      saleStart: '2026-12-13T00:00:00+05:30',
+      saleEnd: '2026-12-17T23:59:59+05:30',
+      windowLabel: 'Dec 13 – Dec 17'
+    }
+  };
+
+  function applyTierWindows(tiers) {
+    return (tiers || []).map((t) => {
+      const def = DEFAULT_TIER_WINDOWS[t.id] || {};
+      return {
+        ...t,
+        saleStart: t.saleStart || def.saleStart || null,
+        saleEnd: t.saleEnd || def.saleEnd || null,
+        windowLabel: t.windowLabel || def.windowLabel || ''
+      };
+    });
+  }
+
+  function getTierWindowState(t, nowMs = Date.now()) {
+    if (!t) return { state: 'CLOSED', open: false, label: 'Unavailable' };
+    if (t.saleStart) {
+      const startMs = Date.parse(t.saleStart);
+      if (!Number.isNaN(startMs) && nowMs < startMs) {
+        const dStr = new Date(startMs).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+        return { state: 'UPCOMING', open: false, label: `Opens ${dStr}` };
+      }
+    }
+    if (t.saleEnd) {
+      const endMs = Date.parse(t.saleEnd);
+      if (!Number.isNaN(endMs) && nowMs > endMs) {
+        return { state: 'ENDED', open: false, label: 'Ended' };
+      }
+    }
+    if (Number(t.remaining || 0) <= 0) {
+      return { state: 'SOLD_OUT', open: false, label: 'Sold Out' };
+    }
+    return { state: 'OPEN', open: true, label: 'Available Now' };
+  }
+
   async function loadConfigFromSupabaseOrApi() {
     try {
       const [{ data: rows, error }, { data: countRows }] = await Promise.all([
@@ -38,7 +84,7 @@ window.BookingApp = (() => {
 
       const event = map.event || {};
       const bank = map.bank || {};
-      const tiers = map.tiers || [];
+      const tiers = applyTierWindows(map.tiers || []);
       const outroom = map.outroom || { enabled: false, eventUrl: '' };
 
       const totalCapacity = Number(event.totalCapacity || 100);
@@ -63,7 +109,12 @@ window.BookingApp = (() => {
     } catch {
       const res = await fetch('/api/config');
       const fallback = await res.json();
-      return { source: 'api', outroom: { enabled: false, eventUrl: '' }, ...fallback };
+      return {
+        source: 'api',
+        outroom: { enabled: false, eventUrl: '' },
+        ...fallback,
+        tiers: applyTierWindows(fallback.tiers || [])
+      };
     }
   }
 
@@ -145,12 +196,31 @@ window.BookingApp = (() => {
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
     document.getElementById('footer-contact').textContent = `${ev.contactEmail || ''} • ${ev.contactPhone || ''}`;
 
-    const totalCap = stats.totalCapacity || 100;
-    const remaining = stats.remainingTotal ?? totalCap;
-    const pct = Math.min(100, Math.round(((totalCap - remaining) / Math.max(1, totalCap)) * 100));
-    document.getElementById('seats-remaining').textContent = remaining;
-    document.getElementById('seats-total').textContent = totalCap;
-    document.getElementById('capacity-fill').style.width = `${pct}%`;
+    const pill = document.getElementById('hero-sale-pill');
+    if (pill) {
+      const tiers = config.tiers || [];
+      const anyOpen = tiers.some((t) => t.active !== false && getTierWindowState(t).open);
+      const allSoldOut = (stats.remainingTotal ?? 1) <= 0;
+      const eb = tiers.find((t) => t.id === 'early-bird');
+      const ebState = getTierWindowState(eb);
+
+      if (allSoldOut) {
+        pill.className = 'status-pill status-REJECTED';
+        pill.textContent = 'Sold Out';
+      } else if (ebState.open) {
+        pill.className = 'status-pill status-VERIFIED';
+        pill.textContent = 'Early Bird Live';
+      } else if (anyOpen) {
+        pill.className = 'status-pill status-VERIFIED';
+        pill.textContent = 'Regular Sale Live';
+      } else if (ebState.state === 'UPCOMING') {
+        pill.className = 'status-pill status-PENDING_VERIFICATION';
+        pill.textContent = ebState.label;
+      } else {
+        pill.className = 'status-pill status-REJECTED';
+        pill.textContent = 'Registration Closed';
+      }
+    }
 
     startCountdown(ev.dateISO || '2026-12-18');
   }
@@ -180,35 +250,49 @@ window.BookingApp = (() => {
   }
 
   function renderTiers() {
-    const tiers = (config.tiers || []).filter((t) => t.active !== false);
-    if (!selectedTierId && tiers.length > 0) {
-      const firstAvail = tiers.find((t) => t.remaining > 0) || tiers[0];
-      selectedTierId = firstAvail.id;
+    const now = Date.now();
+    // Hide ended tiers (e.g. Early Bird after Dec 12) so only Regular remains from Dec 13-17
+    const tiers = (config.tiers || []).filter((t) => {
+      if (t.active === false) return false;
+      const st = getTierWindowState(t, now);
+      return st.state !== 'ENDED';
+    });
+
+    if (!selectedTierId || !tiers.some((t) => t.id === selectedTierId && getTierWindowState(t, now).open)) {
+      const firstOpen = tiers.find((t) => getTierWindowState(t, now).open) || tiers[0];
+      selectedTierId = firstOpen ? firstOpen.id : null;
     }
 
     const grid = document.getElementById('tiers-grid');
+    if (tiers.length === 0) {
+      grid.innerHTML = '<div style="padding:24px;border-radius:16px;background:var(--bg-card);border:1px solid var(--border-subtle);color:var(--text-secondary);">Ticket registration is currently closed.</div>';
+      return;
+    }
+
     grid.innerHTML = tiers
       .map((t) => {
+        const st = getTierWindowState(t, now);
         const isSel = t.id === selectedTierId;
-        const soldOut = t.remaining <= 0;
         const perksHtml = (t.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
         const origHtml =
           t.originalPrice && Number(t.originalPrice) > Number(t.price)
             ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:1.1rem;font-weight:700;margin-left:8px;">${formatINR(t.originalPrice)}</span>`
             : '';
+        const statusColor =
+          st.state === 'OPEN' ? 'var(--green)' : st.state === 'UPCOMING' ? 'var(--amber)' : 'var(--crimson)';
         return `
-          <div class="tier-card ${isSel ? 'selected' : ''}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
-            <span class="tier-badge">${escapeHtml(t.badge || 'PASS')}</span>
+          <div class="tier-card ${isSel ? 'selected' : ''}" style="${st.open ? '' : 'opacity:0.78;'}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
+            <span class="tier-badge">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
             <h3 class="tier-name">${escapeHtml(t.name)}</h3>
             <div class="tier-price">${formatINR(t.price)}${origHtml} <span>/ person</span></div>
             <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(t.description || '')}</p>
             <ul class="tier-perks">${perksHtml}</ul>
             <div class="tier-footer">
-              <span style="color:${soldOut ? 'var(--crimson)' : 'var(--green)'};font-weight:700;">
-                ${soldOut ? 'Sold Out' : `${t.remaining} seats left`}
+              <span style="color:${statusColor};font-weight:700;">
+                ${escapeHtml(st.label)}
               </span>
               <span style="font-weight:800;color:${isSel ? 'var(--ted-red)' : '#fff'};">
-                ${isSel ? '✓ Selected' : 'Select →'}
+                ${!st.open ? escapeHtml(st.label) : isSel ? '✓ Selected' : 'Select →'}
               </span>
             </div>
           </div>
@@ -218,6 +302,12 @@ window.BookingApp = (() => {
   }
 
   function selectTier(tierId, scrollToBooking = false) {
+    const target = (config.tiers || []).find((t) => t.id === tierId);
+    const st = getTierWindowState(target);
+    if (!st.open) {
+      toast(`${target?.name || 'This pass'} is currently ${st.label.toLowerCase()}.`);
+      return;
+    }
     selectedTierId = tierId;
     renderTiers();
     const sel = document.getElementById('step1-tier');
@@ -229,16 +319,22 @@ window.BookingApp = (() => {
   }
 
   function initStep1Controls() {
-    const tiers = (config.tiers || []).filter((t) => t.active !== false);
+    const now = Date.now();
+    const tiers = (config.tiers || []).filter((t) => t.active !== false && getTierWindowState(t, now).state !== 'ENDED');
     const tierSelect = document.getElementById('step1-tier');
     const qtySelect = document.getElementById('step1-qty');
 
-    tierSelect.innerHTML = tiers
-      .map(
-        (t) =>
-          `<option value="${escapeHtml(t.id)}" ${t.remaining <= 0 ? 'disabled' : ''}>${escapeHtml(t.name)} — ${formatINR(t.price)} (${t.remaining} left)</option>`
-      )
-      .join('');
+    if (tiers.length === 0) {
+      tierSelect.innerHTML = '<option value="" disabled selected>Registration Closed</option>';
+    } else {
+      tierSelect.innerHTML = tiers
+        .map((t) => {
+          const st = getTierWindowState(t, now);
+          const suffix = st.open ? '' : ` (${st.label})`;
+          return `<option value="${escapeHtml(t.id)}" ${!st.open ? 'disabled' : ''}>${escapeHtml(t.name)} — ${formatINR(t.price)}${suffix}</option>`;
+        })
+        .join('');
+    }
     if (selectedTierId) tierSelect.value = selectedTierId;
 
     tierSelect.addEventListener('change', () => {
@@ -261,11 +357,23 @@ window.BookingApp = (() => {
 
   function updateStep1Summary() {
     const tier = getSelectedTier();
-    if (!tier) return;
+    const nextBtn = document.getElementById('step1-next-btn');
+    if (!tier) {
+      document.getElementById('summary-tier-label').textContent = 'Registration Closed';
+      document.getElementById('summary-zone-label').textContent = 'Ticket sales are currently closed.';
+      document.getElementById('summary-total').textContent = '—';
+      if (nextBtn) nextBtn.disabled = true;
+      return;
+    }
+    const st = getTierWindowState(tier);
     const total = Number(tier.price) * quantity;
     document.getElementById('summary-tier-label').textContent = `${tier.name} × ${quantity}`;
-    document.getElementById('summary-zone-label').textContent = `Zone: ${tier.seatZone || 'CS Hall Main Arena'} • ${tier.remaining} available`;
+    document.getElementById('summary-zone-label').textContent = `Zone: ${tier.seatZone || 'CS Hall Main Arena'} • ${st.label}`;
     document.getElementById('summary-total').textContent = formatINR(total);
+    if (nextBtn) {
+      nextBtn.disabled = !st.open;
+      nextBtn.textContent = st.open ? 'Continue to Attendee Details →' : `${tier.name} (${st.label})`;
+    }
   }
 
   function syncAttendeesDraft() {
@@ -497,8 +605,9 @@ window.BookingApp = (() => {
       toast('Please sign in with Google first.');
       return;
     }
-    if (step === 2 && !getSelectedTier()) {
-      toast('Please select a ticket tier first.');
+    const selTier = getSelectedTier();
+    if (step >= 2 && (!selTier || !getTierWindowState(selTier).open)) {
+      toast(selTier ? `${selTier.name} (${getTierWindowState(selTier).label}).` : 'No active pass is currently open.');
       return;
     }
     if (step === 3 && !validateStep2()) {
@@ -523,8 +632,13 @@ window.BookingApp = (() => {
 
   function nextToStep2() {
     const tier = getSelectedTier();
-    if (!tier || tier.remaining < quantity) {
-      toast('Not enough seats left in this tier.');
+    const st = getTierWindowState(tier);
+    if (!tier || !st.open) {
+      toast(tier ? `${tier.name}: ${st.label}` : 'Registration is currently closed.');
+      return;
+    }
+    if (tier.remaining < quantity) {
+      toast('Not enough seats available for that quantity.');
       return;
     }
     goStep(2);
@@ -674,8 +788,13 @@ window.BookingApp = (() => {
     }
 
     const tier = getSelectedTier();
-    if (!tier || tier.remaining < attendeesDraft.length) {
-      toast('Not enough seats remaining in this tier.');
+    const st = getTierWindowState(tier);
+    if (!tier || !st.open) {
+      toast(tier ? `${tier.name}: ${st.label}` : 'Registration is closed.');
+      return;
+    }
+    if (tier.remaining < attendeesDraft.length) {
+      toast('Not enough seats available for this booking.');
       return;
     }
 

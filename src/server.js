@@ -244,6 +244,13 @@ app.post('/api/bookings', uploadScreenshot.single('screenshot'), (req, res) => {
     if (!tier) {
       return res.status(400).json({ error: 'Selected ticket tier is unavailable.' });
     }
+    const nowMs = Date.now();
+    if (tier.saleStart && nowMs < Date.parse(tier.saleStart)) {
+      return res.status(400).json({ error: `${tier.name} opens on ${tier.windowLabel || tier.saleStart}.` });
+    }
+    if (tier.saleEnd && nowMs > Date.parse(tier.saleEnd)) {
+      return res.status(400).json({ error: `${tier.name} sale window has ended.` });
+    }
 
     // Validate all attendees
     const validatedAttendees = [];

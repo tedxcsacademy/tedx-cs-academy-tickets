@@ -80,7 +80,7 @@
       <div class="hero-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
           <span style="font-size:0.78rem;font-weight:800;letter-spacing:0.08em;color:var(--text-muted);text-transform:uppercase;">Countdown to Doors Open</span>
-          <span class="status-pill status-VERIFIED" style="font-size:0.68rem;">Registration Live</span>
+          <span class="status-pill status-VERIFIED" id="hero-sale-pill" style="font-size:0.68rem;">Registration Live</span>
         </div>
 
         <div class="countdown-grid" id="countdown-grid">
@@ -90,15 +90,18 @@
           <div class="countdown-cell"><span class="countdown-val" id="cd-secs">--</span><span class="countdown-lbl">Secs</span></div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:0.86rem;">
-          <span style="color:var(--text-secondary);font-weight:600;">Auditorium Seat Allocation</span>
-          <span style="font-weight:800;"><span id="seats-remaining">--</span> / <span id="seats-total">--</span> left</span>
+        <div style="display:grid;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border-subtle);font-size:0.84rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--text-secondary);font-weight:600;">Early Bird (Dec 6 – Dec 12)</span>
+            <strong style="color:#ff5d77;">₹1,199</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--text-secondary);font-weight:600;">Regular Pass (Dec 13 – Dec 17)</span>
+            <strong>₹1,399</strong>
+          </div>
         </div>
-        <div class="capacity-bar-wrap">
-          <div class="capacity-bar-fill" id="capacity-fill" style="width: 0%;"></div>
-        </div>
-        <p style="margin:8px 0 0;font-size:0.78rem;color:var(--text-muted);">
-          Includes official TEDx badge, barcode E-Ticket, refreshments, lunch &amp; certificate.
+        <p style="margin:10px 0 0;font-size:0.78rem;color:var(--text-muted);">
+          Limited seats • Includes official TEDx badge, barcode E-Ticket, refreshments &amp; certificate.
         </p>
       </div>
     </div>
@@ -201,7 +204,7 @@
             </div>
 
             <div style="margin-top:24px;display:flex;justify-content:flex-end;">
-              <button type="button" class="btn btn-primary" onclick="window.BookingApp.nextToStep2()">
+              <button type="button" id="step1-next-btn" class="btn btn-primary" onclick="window.BookingApp.nextToStep2()">
                 Continue to Attendee Details →
               </button>
             </div>
