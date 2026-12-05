@@ -452,11 +452,7 @@ window.BookingApp = (() => {
     return {
       showCampus: false,
       instLabel: 'Organization / Company',
-      instPlaceholder: 'e.g. Bosch / Independent',
-      gradeLabel: 'Role / Designation',
-      gradePlaceholder: 'e.g. Software Architect / Founder',
-      idLabel: 'Govt / Work ID Last 4 Digits (Optional)',
-      idPlaceholder: 'Optional'
+      instPlaceholder: 'e.g. Bosch / Independent'
     };
   }
 
