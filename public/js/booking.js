@@ -187,9 +187,9 @@ window.BookingApp = (() => {
     document.getElementById('nav-brand').innerHTML = renderLockup(ev);
     document.getElementById('footer-brand').innerHTML = renderLockup(ev);
 
-    document.getElementById('hero-theme-title').textContent = ev.themeTitle || 'UNBOUND';
+    document.getElementById('hero-theme-title').textContent = ev.themeTitle || 'What If?';
     document.getElementById('hero-theme-subtitle').textContent =
-      ev.themeSubtitle || 'Ideas in Motion — Youth, Innovation & Courage';
+      ev.themeSubtitle || 'The questions that change everything';
     document.getElementById('hero-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
     document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 04:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';

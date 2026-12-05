@@ -247,7 +247,7 @@ window.TicketApp = (() => {
     document.getElementById('ticket-stage').style.display = 'block';
 
     document.getElementById('ticket-brand-lockup').innerHTML = renderLockup(ev);
-    document.getElementById('tk-theme').textContent = `${ev.themeTitle || 'UNBOUND'} • OFFICIAL E-TICKET`;
+    document.getElementById('tk-theme').textContent = `${ev.themeTitle || 'What If?'} • OFFICIAL E-TICKET`;
     document.getElementById('tk-status-badge').innerHTML = statusBadge(t.status, Boolean(t.checked_in));
 
     document.getElementById('tk-name').textContent = t.full_name;
@@ -349,7 +349,7 @@ window.TicketApp = (() => {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FF657F';
     ctx.font = '800 20px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(`${ev.themeTitle || 'UNBOUND'} • OFFICIAL E-TICKET`, 1536, 76);
+    ctx.fillText(`${ev.themeTitle || 'What If?'} • OFFICIAL E-TICKET`, 1536, 76);
 
     const statusLabel =
       t.checked_in
