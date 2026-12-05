@@ -851,7 +851,7 @@ window.BookingApp = (() => {
         }))
       });
 
-      toast('Booking saved to Supabase! Your E-Ticket & Barcode pass is ready.', 'success');
+      toast('Booking submitted! Your E-Ticket & Barcode pass is ready.', 'success');
       config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
@@ -873,7 +873,7 @@ window.BookingApp = (() => {
     document.getElementById('result-subtitle').textContent =
       data.status === 'VERIFIED'
         ? 'Your payment is verified! Download or print your official E-Ticket below.'
-        : 'Your registration & payment proof are saved in Supabase. You can preview your E-Ticket now — once verified, your pass upgrades to VERIFIED automatically!';
+        : 'Your registration & payment proof have been received. You can preview your E-Ticket now — once verified, your pass upgrades to VERIFIED automatically!';
 
     const list = document.getElementById('result-tickets-list');
     list.innerHTML = (data.tickets || [])

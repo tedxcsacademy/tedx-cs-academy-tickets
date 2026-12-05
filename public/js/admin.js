@@ -51,8 +51,7 @@ window.AdminApp = (() => {
       dashView.style.display = 'none';
       deniedBox.style.display = 'block';
       deniedBox.innerHTML = `
-        <strong>Access Denied:</strong> You are signed in as <code style="font-family:var(--font-mono);color:#fff;">${escapeHtml(user.email)}</code>.<br/>
-        Only <strong>${escapeHtml(SB.ADMIN_EMAIL)}</strong> has Admin access.
+        <strong>Access Denied:</strong> <code style="font-family:var(--font-mono);color:#fff;">${escapeHtml(user.email)}</code> is not authorized for Organizer Admin access.
         <div style="margin-top:12px;">
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.TEDxSupabase.signOut()">Sign out &amp; Switch Google Account</button>
         </div>

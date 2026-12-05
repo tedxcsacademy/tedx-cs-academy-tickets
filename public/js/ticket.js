@@ -109,7 +109,7 @@ window.TicketApp = (() => {
       return;
     }
     const resultsBox = document.getElementById('lookup-results');
-    resultsBox.innerHTML = '<div style="font-size:0.85rem;color:var(--text-muted);">Searching Supabase database...</div>';
+    resultsBox.innerHTML = '<div style="font-size:0.85rem;color:var(--text-muted);">Searching tickets...</div>';
 
     try {
       if (currentUser) {
