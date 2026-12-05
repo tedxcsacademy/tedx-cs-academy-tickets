@@ -143,7 +143,8 @@ window.AdminApp = (() => {
         if (t.checked_in) checkedInCount++;
         if (t.status !== 'REJECTED') {
           categoryBreakdown[t.category] = (categoryBreakdown[t.category] || 0) + 1;
-          dietaryBreakdown[t.dietary] = (dietaryBreakdown[t.dietary] || 0) + 1;
+          const cityKey = t.city || 'Coimbatore';
+          dietaryBreakdown[cityKey] = (dietaryBreakdown[cityKey] || 0) + 1;
         }
       }
 
@@ -330,7 +331,7 @@ window.AdminApp = (() => {
 
     const tbody = document.getElementById('tickets-tbody');
     if (list.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:28px;">No attendees match your search.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:28px;">No attendees match your search.</td></tr>`;
       return;
     }
 
@@ -356,16 +357,7 @@ window.AdminApp = (() => {
         </td>
         <td>
           <div style="font-weight:700;">${escapeHtml(t.category)}</div>
-          <div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml([t.institution, t.campus, t.grade_or_role].filter(Boolean).join(' • '))}</div>
-        </td>
-        <td style="font-family:var(--font-mono);font-size:0.8rem;">${escapeHtml(t.roll_or_id || '—')}</td>
-        <td>
-          <div>${escapeHtml(t.dietary)}</div>
-          <div style="font-size:0.74rem;color:var(--text-muted);">Shirt: ${escapeHtml(t.tshirt_size || 'M')}</div>
-        </td>
-        <td>
-          <div>${escapeHtml(t.emergency_name)}</div>
-          <div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml(t.emergency_phone)}</div>
+          <div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml(t.institution || '—')}</div>
         </td>
         <td>
           <div>${escapeHtml(t.tier_name)}</div>
@@ -605,9 +597,9 @@ window.AdminApp = (() => {
         <div style="display:grid;gap:8px;font-size:0.9rem;">
           <div><span style="color:var(--text-muted);">Delegate:</span> <strong style="font-size:1.1rem;">${escapeHtml(row.full_name)}</strong></div>
           <div><span style="color:var(--text-muted);">Ticket ID:</span> <code style="font-family:var(--font-mono);">${escapeHtml(row.ticket_id)}</code></div>
-          <div><span style="color:var(--text-muted);">Category:</span> ${escapeHtml(row.category)} • ${escapeHtml([row.institution, row.grade_or_role, row.roll_or_id].filter(Boolean).join(' • '))}</div>
+          <div><span style="color:var(--text-muted);">Category:</span> ${escapeHtml(row.category)} • ${escapeHtml(row.institution || '—')}</div>
           <div><span style="color:var(--text-muted);">Pass &amp; Zone:</span> <strong>${escapeHtml(row.tier_name)}</strong> — <span style="color:#ff5d77;">${escapeHtml(row.seat_zone)}</span></div>
-          <div><span style="color:var(--text-muted);">DOB / Dietary:</span> ${formatDateDisplay(row.dob)} (${row.age} yrs) • ${escapeHtml(row.dietary)}</div>
+          <div><span style="color:var(--text-muted);">DOB / City:</span> ${formatDateDisplay(row.dob)} (${row.age} yrs) • ${escapeHtml(row.city || 'Coimbatore')}</div>
           ${row.checked_in_at ? `<div><span style="color:var(--text-muted);">Checked In At:</span> ${new Date(row.checked_in_at).toLocaleString('en-IN')}</div>` : ''}
         </div>
 

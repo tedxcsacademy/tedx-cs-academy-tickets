@@ -611,16 +611,16 @@ export default {
           const gradeOrRole = sanitizeText(a.gradeOrRole, 80);
           const rollOrId = sanitizeText(a.rollOrId, 60);
           const city = sanitizeText(a.city || 'Coimbatore', 80);
-          const dietary = sanitizeText(a.dietary || 'Veg', 40);
-          const tshirtSize = sanitizeText(a.tshirtSize || 'M', 15);
-          const emergencyName = sanitizeText(a.emergencyName, 120);
-          const emergencyPhone = sanitizeText(a.emergencyPhone, 30);
+          const dietary = sanitizeText(a.dietary || 'Standard', 40);
+          const tshirtSize = sanitizeText(a.tshirtSize || '', 15);
+          const emergencyName = sanitizeText(a.emergencyName || '', 120);
+          const emergencyPhone = sanitizeText(a.emergencyPhone || '', 30);
           const referralSource = sanitizeText(a.referralSource, 80);
 
-          if (!fullName || !email || !phone || !dob || !category || !emergencyName || !emergencyPhone) {
+          if (!fullName || !email || !phone || !dob || !category) {
             return json(
               {
-                error: `Attendee #${i + 1} is missing required fields (Name, Email, Phone, Date of Birth, Category, Emergency Contact).`
+                error: `Attendee #${i + 1} is missing required fields (Name, Email, Phone, Date of Birth, Category).`
               },
               400
             );

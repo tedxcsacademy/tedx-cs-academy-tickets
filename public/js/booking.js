@@ -279,12 +279,12 @@ window.BookingApp = (() => {
         gender: 'Prefer not to say',
         category: 'CS Academy Student',
         institution: 'CS Academy',
-        campus: 'Coimbatore (Kovaipudur)',
+        campus: '',
         gradeOrRole: '',
         rollOrId: '',
         city: 'Coimbatore',
-        dietary: 'Veg',
-        tshirtSize: 'M',
+        dietary: 'Standard',
+        tshirtSize: '',
         emergencyName: '',
         emergencyPhone: '',
         referralSource: 'School / Academy Circular'
@@ -418,60 +418,9 @@ window.BookingApp = (() => {
               <input class="input" data-idx="${idx}" data-field="institution" value="${escapeHtml(att.institution)}" placeholder="${escapeHtml(meta.instPlaceholder)}" />
             </div>
 
-            ${
-              meta.showCampus
-                ? `
-              <div class="field">
-                <label>CS Academy Campus</label>
-                <select class="select" data-idx="${idx}" data-field="campus">
-                  ${['Coimbatore (Kovaipudur)', 'Erode', 'Valliyoor', 'Other Campus']
-                    .map((cp) => `<option value="${escapeHtml(cp)}" ${att.campus === cp ? 'selected' : ''}>${escapeHtml(cp)}</option>`)
-                    .join('')}
-                </select>
-              </div>`
-                : `
-              <div class="field">
-                <label>City</label>
-                <input class="input" data-idx="${idx}" data-field="city" value="${escapeHtml(att.city)}" placeholder="Coimbatore" />
-              </div>`
-            }
-
             <div class="field">
-              <label>${escapeHtml(meta.gradeLabel)}</label>
-              <input class="input" data-idx="${idx}" data-field="gradeOrRole" value="${escapeHtml(att.gradeOrRole)}" placeholder="${escapeHtml(meta.gradePlaceholder)}" />
-            </div>
-
-            <div class="field">
-              <label>${escapeHtml(meta.idLabel)}</label>
-              <input class="input" data-idx="${idx}" data-field="rollOrId" value="${escapeHtml(att.rollOrId)}" placeholder="${escapeHtml(meta.idPlaceholder)}" />
-            </div>
-
-            <div class="field">
-              <label>Dietary Preference (Lunch &amp; Snacks) <span class="req">*</span></label>
-              <select class="select" data-idx="${idx}" data-field="dietary">
-                ${['Veg', 'Non-Veg', 'Jain', 'Vegan', 'Nut-Free / Allergy (Mention in note)']
-                  .map((d) => `<option value="${escapeHtml(d)}" ${att.dietary === d ? 'selected' : ''}>${escapeHtml(d)}</option>`)
-                  .join('')}
-              </select>
-            </div>
-
-            <div class="field">
-              <label>Event Merch / T-Shirt Size</label>
-              <select class="select" data-idx="${idx}" data-field="tshirtSize">
-                ${['XS', 'S', 'M', 'L', 'XL', 'XXL']
-                  .map((sz) => `<option value="${sz}" ${att.tshirtSize === sz ? 'selected' : ''}>${sz}</option>`)
-                  .join('')}
-              </select>
-            </div>
-
-            <div class="field">
-              <label>Emergency Contact Name <span class="req">*</span></label>
-              <input class="input" data-idx="${idx}" data-field="emergencyName" value="${escapeHtml(att.emergencyName)}" placeholder="Parent / Guardian / Spouse Name" />
-            </div>
-
-            <div class="field">
-              <label>Emergency Contact Phone <span class="req">*</span></label>
-              <input type="tel" class="input" data-idx="${idx}" data-field="emergencyPhone" value="${escapeHtml(att.emergencyPhone)}" placeholder="+91 98765 00000" />
+              <label>City</label>
+              <input class="input" data-idx="${idx}" data-field="city" value="${escapeHtml(att.city)}" placeholder="Coimbatore" />
             </div>
 
             <div class="field">
@@ -503,7 +452,6 @@ window.BookingApp = (() => {
         if (field === 'category') {
           if (e.target.value === 'CS Academy Student' && !attendeesDraft[idx].institution) {
             attendeesDraft[idx].institution = 'CS Academy';
-            attendeesDraft[idx].campus = 'Coimbatore (Kovaipudur)';
           }
           renderAttendeeForms();
         }
@@ -517,19 +465,17 @@ window.BookingApp = (() => {
     for (let i = 1; i < attendeesDraft.length; i++) {
       attendeesDraft[i].email = attendeesDraft[i].email || p.email;
       attendeesDraft[i].phone = attendeesDraft[i].phone || p.phone;
-      attendeesDraft[i].emergencyName = p.emergencyName;
-      attendeesDraft[i].emergencyPhone = p.emergencyPhone;
       attendeesDraft[i].city = p.city;
     }
     renderAttendeeForms();
-    toast('Copied contact & emergency details to all attendees.', 'success');
+    toast('Copied contact details to all attendees.', 'success');
   }
 
   function validateStep2() {
     syncAttendeesDraft();
     for (let i = 0; i < attendeesDraft.length; i++) {
       const a = attendeesDraft[i];
-      if (!a.fullName.trim() || !a.email.trim() || !a.phone.trim() || !a.dob.trim() || !a.emergencyName.trim() || !a.emergencyPhone.trim()) {
+      if (!a.fullName.trim() || !a.email.trim() || !a.phone.trim() || !a.dob.trim()) {
         toast(`Please fill all required fields (*) for Attendee #${i + 1}.`);
         return false;
       }
