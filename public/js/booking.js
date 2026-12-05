@@ -191,7 +191,7 @@ window.BookingApp = (() => {
     document.getElementById('hero-theme-subtitle').textContent =
       ev.themeSubtitle || 'The questions that change everything';
     document.getElementById('hero-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
-    document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 04:30 PM IST';
+    document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
     document.getElementById('footer-contact').textContent = `${ev.contactEmail || ''} • ${ev.contactPhone || ''}`;

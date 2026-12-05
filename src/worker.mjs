@@ -10,7 +10,7 @@ const DEFAULT_CONFIG = {
     themeSubtitle: 'The questions that change everything',
     dateDisplay: 'Friday, December 18, 2026',
     dateISO: '2026-12-18',
-    timeDisplay: '09:00 AM – 04:30 PM IST',
+    timeDisplay: '09:00 AM – 01:30 PM IST',
     gatesOpen: '08:15 AM IST',
     venueName: 'CS Hall, CS Academy Coimbatore',
     venueAddress: 'Kovaipudur, Coimbatore, Tamil Nadu 641042',
