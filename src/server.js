@@ -34,7 +34,7 @@ app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: true, limit: '4mb' }));
 
 // Serve static site + vendor JsBarcode + uploaded assets
-app.use(express.static(PUBLIC_DIR));
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 app.get('/vendor/JsBarcode.all.min.js', (req, res) => {
   res.sendFile('JsBarcode.all.min.js', {

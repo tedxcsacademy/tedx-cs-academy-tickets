@@ -62,6 +62,12 @@ window.AdminApp = (() => {
     deniedBox.style.display = 'none';
     loginView.style.display = 'none';
     dashView.style.display = 'block';
+
+    const hashTab = (window.location.hash || '').replace('#', '');
+    if (['payments', 'database', 'scanner', 'settings', 'audit'].includes(hashTab)) {
+      switchTab(hashTab);
+    }
+
     await loadDashboard();
   }
 

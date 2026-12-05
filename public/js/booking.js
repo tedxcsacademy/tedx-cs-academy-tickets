@@ -225,19 +225,35 @@ window.BookingApp = (() => {
 
     const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email;
     const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
+    const isAdmin = SB.isAdminUser(user);
+    const adminToolsHtml = isAdmin
+      ? `
+        <div style="width:100%;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:0.78rem;font-weight:800;color:#ff5d77;letter-spacing:0.06em;text-transform:uppercase;">Organizer Admin Access Unlocked</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/admin#payments" class="btn btn-primary btn-sm">Verify Payments</a>
+            <a href="/admin#database" class="btn btn-secondary btn-sm">Attendee Database</a>
+            <a href="/admin#scanner" class="btn btn-secondary btn-sm">Gate Scanner</a>
+            <a href="/admin#settings" class="btn btn-secondary btn-sm">Bank QR &amp; Settings</a>
+          </div>
+        </div>
+      `
+      : '';
+
     banner.style.display = 'flex';
     banner.innerHTML = `
       <div style="display:flex;align-items:center;gap:10px;">
         ${avatar ? `<img src="${escapeHtml(avatar)}" alt="" style="width:32px;height:32px;border-radius:50%;" referrerpolicy="no-referrer" />` : ''}
         <div>
           <div style="font-size:0.86rem;font-weight:800;color:#fff;">Signed in with Google: ${escapeHtml(displayName)}</div>
-          <div style="font-size:0.76rem;color:#34d399;">${escapeHtml(user.email)} • Verified account</div>
+          <div style="font-size:0.76rem;color:#34d399;">${escapeHtml(user.email)} • ${isAdmin ? 'Admin Account' : 'Verified account'}</div>
         </div>
       </div>
-      <div style="display:flex;gap:8px;">
-        <a href="/ticket.html" class="btn btn-ghost btn-sm">My Tickets</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="/ticket" class="btn btn-ghost btn-sm">My Tickets</a>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.TEDxSupabase.signOut()">Switch Account</button>
       </div>
+      ${adminToolsHtml}
     `;
 
     // Pre-fill attendee #1 from Google account if blank

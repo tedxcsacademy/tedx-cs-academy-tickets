@@ -100,15 +100,17 @@ window.TEDxSupabase = (() => {
     }
     const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
     const email = user.email || '';
-    const adminTag = isAdminUser(user)
-      ? '<a href="/admin.html" style="background:rgba(235,0,40,0.2);color:#ff5d77;font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;">ADMIN</a>'
+    const adminBtn = isAdminUser(user)
+      ? '<a href="/admin" class="nav-link nav-cta" style="padding:7px 13px;font-size:0.8rem;">Admin Dashboard</a>'
       : '';
     el.innerHTML = `
-      <div class="nav-user-chip">
-        ${avatar ? `<img src="${escapeHtml(avatar)}" alt="" class="nav-user-avatar" referrerpolicy="no-referrer" />` : ''}
-        <span class="nav-user-email">${escapeHtml(email)}</span>
-        ${adminTag}
-        <button type="button" class="copy-btn" onclick="window.TEDxSupabase.signOut()">Sign out</button>
+      <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${adminBtn}
+        <div class="nav-user-chip">
+          ${avatar ? `<img src="${escapeHtml(avatar)}" alt="" class="nav-user-avatar" referrerpolicy="no-referrer" />` : ''}
+          <span class="nav-user-email">${escapeHtml(email)}</span>
+          <button type="button" class="copy-btn" onclick="window.TEDxSupabase.signOut()">Sign out</button>
+        </div>
       </div>
     `;
   }
