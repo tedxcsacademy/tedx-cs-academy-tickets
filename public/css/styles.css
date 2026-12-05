@@ -32,6 +32,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
@@ -41,7 +42,13 @@ body {
   color: var(--text-primary);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
 }
 
 a {
@@ -203,8 +210,8 @@ textarea {
 .hero-grid {
   position: relative;
   display: grid;
-  grid-template-columns: 1.25fr 0.75fr;
-  gap: 40px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(24px, 3.5vw, 48px);
   align-items: center;
 }
 
@@ -460,7 +467,7 @@ textarea {
 /* Tier Cards */
 .tiers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -718,8 +725,9 @@ textarea {
 }
 
 .qr-frame img {
-  width: 210px;
-  height: 210px;
+  width: min(210px, 56vw);
+  height: auto;
+  aspect-ratio: 1 / 1;
   object-fit: contain;
   display: block;
 }
@@ -1114,12 +1122,49 @@ table.data-table tr:hover td {
   font-size: 0.85rem;
 }
 
-/* Responsive */
-@media (max-width: 900px) {
+/* Responsive: Tablet Landscape & Small Laptops */
+@media (max-width: 1024px) {
+  .container {
+    padding: 0 20px;
+  }
+  .hero {
+    padding: 52px 0 48px;
+  }
   .hero-grid,
   .payment-grid,
   .eticket-main {
     grid-template-columns: 1fr;
+  }
+  .hero-card {
+    max-width: 640px;
+  }
+  .form-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stepper-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .step-tab {
+    padding: 14px 14px;
+    font-size: 0.84rem;
+    gap: 8px;
+  }
+}
+
+/* Responsive: Tablet Portrait & Mobile */
+@media (max-width: 768px) {
+  .navbar-inner {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .nav-links {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .nav-link {
+    padding: 6px 11px;
+    font-size: 0.82rem;
   }
   .stepper-bar {
     grid-template-columns: 1fr;
@@ -1127,13 +1172,145 @@ table.data-table tr:hover td {
   .step-tab {
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
+    padding: 14px 18px;
   }
   .form-grid,
   .form-grid-3 {
     grid-template-columns: 1fr;
   }
   .booking-body {
-    padding: 20px;
+    padding: 20px 16px;
+  }
+  .section {
+    padding: 44px 0;
+  }
+  .eticket-top-band,
+  .eticket-main,
+  .eticket-stub {
+    padding: 20px 18px;
+  }
+  .eticket-top-band > div:last-child {
+    text-align: left !important;
+  }
+}
+
+/* Responsive: Phones */
+@media (max-width: 560px) {
+  .container {
+    padding: 0 14px;
+  }
+  .tedx-wordmark .ted {
+    font-size: 1.42rem;
+  }
+  .tedx-wordmark .x-sup {
+    font-size: 1rem;
+  }
+  .tedx-chapter {
+    padding-left: 9px;
+  }
+  .tedx-chapter .line1 {
+    font-size: 0.82rem;
+  }
+  .tedx-chapter .line2 {
+    font-size: 0.64rem;
+  }
+  .hero {
+    padding: 34px 0 36px;
+  }
+  .hero-bg-x {
+    width: 300px;
+    height: 300px;
+    right: -18%;
+    top: -4%;
+    opacity: 0.14;
+  }
+  .hero-title {
+    font-size: clamp(2rem, 9vw, 2.6rem);
+  }
+  .hero-subtitle {
+    font-size: 0.96rem;
+    margin-bottom: 20px;
+  }
+  .hero-meta-row {
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+  .meta-pill {
+    width: 100%;
+    padding: 9px 12px;
+    font-size: 0.82rem;
+  }
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hero-actions .btn {
+    width: 100%;
+  }
+  .hero-card {
+    padding: 20px 16px;
+  }
+  .countdown-grid {
+    gap: 7px;
+  }
+  .countdown-cell {
+    padding: 10px 4px;
+  }
+  .countdown-val {
+    font-size: 1.25rem;
+  }
+  .tiers-grid {
+    grid-template-columns: 1fr;
+  }
+  .tier-card,
+  .bank-card,
+  .attendee-box {
+    padding: 18px 14px;
+  }
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .google-auth-gate {
+    padding: 26px 16px;
+  }
+  .btn-google-auth {
+    width: 100%;
+    min-width: 0;
+    padding: 12px 16px;
+  }
+  .eticket-kv-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .eticket-stub {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .eticket-barcode-box {
+    width: 100%;
+    min-width: 0;
+  }
+  .eticket-qr-box img {
+    width: 140px;
+    height: 140px;
+    margin: 0 auto;
+  }
+  .faq-q {
+    padding: 15px 16px;
+    font-size: 0.94rem;
+  }
+  .faq-a {
+    padding: 12px 16px 16px;
+    font-size: 0.86rem;
+  }
+  .toast-stack {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
   }
 }
 
