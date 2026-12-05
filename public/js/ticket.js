@@ -253,17 +253,13 @@ window.TicketApp = (() => {
     document.getElementById('tk-name').textContent = t.full_name;
     document.getElementById('tk-category').textContent = t.category;
     const instParts = [t.institution].filter(Boolean);
-    document.getElementById('tk-inst-summary').textContent = instParts.join(' • ') || t.city || '';
+    document.getElementById('tk-inst-summary').textContent = instParts.join(' • ');
 
-    document.getElementById('tk-tier').textContent = t.tier_name;
-    document.getElementById('tk-zone').textContent = t.seat_zone;
     document.getElementById('tk-dob').textContent = `${formatDateDisplay(t.dob)} (${t.age} yrs)`;
-    document.getElementById('tk-city').textContent = t.city || 'Coimbatore';
     document.getElementById('tk-booking-utr').textContent = `${t.booking_ref} • UTR ${t.utr_number}`;
     document.getElementById('tk-contact').textContent = t.phone || t.email || '—';
 
     document.getElementById('tk-event-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
-    document.getElementById('tk-event-time').textContent = `Gates ${ev.gatesOpen || '08:15 AM IST'} • ${ev.timeDisplay || ''}`;
     document.getElementById('tk-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('tk-venue-addr').textContent = ev.venueAddress || 'Coimbatore';
     const mapsLink = document.getElementById('tk-maps-link');
@@ -388,12 +384,9 @@ window.TicketApp = (() => {
       ctx.fillText(String(val || '—'), x, y + 32);
     };
 
-    drawField('PASS TIER', t.tier_name, 64, 405);
-    drawField('AUDITORIUM ZONE', t.seat_zone, 500, 405);
-    drawField('DATE OF BIRTH & AGE', `${formatDateDisplay(t.dob)} (${t.age} yrs)`, 64, 495);
-    drawField('CITY', t.city || 'Coimbatore', 500, 495);
-    drawField('BOOKING REF & UTR', `${t.booking_ref} • ${t.utr_number}`, 64, 585);
-    drawField('CONTACT', t.phone || t.email || '—', 500, 585);
+    drawField('DATE OF BIRTH & AGE', `${formatDateDisplay(t.dob)} (${t.age} yrs)`, 64, 415);
+    drawField('CONTACT', t.phone || t.email || '—', 500, 415);
+    drawField('BOOKING REF & UTR', `${t.booking_ref} • ${t.utr_number}`, 64, 520);
 
     ctx.fillStyle = '#15151C';
     ctx.fillRect(1020, 225, 516, 405);
@@ -401,12 +394,11 @@ window.TicketApp = (() => {
     ctx.lineWidth = 2;
     ctx.strokeRect(1020, 225, 516, 405);
 
-    drawField('EVENT DATE', ev.dateDisplay || 'Friday, December 18, 2026', 1052, 275);
-    drawField('GATES OPEN', `${ev.gatesOpen || '08:15 AM IST'}`, 1052, 365);
-    drawField('VENUE', ev.venueName || 'CS Hall, CS Academy Coimbatore', 1052, 455);
+    drawField('EVENT DATE', ev.dateDisplay || 'Friday, December 18, 2026', 1052, 285);
+    drawField('VENUE', ev.venueName || 'CS Hall, CS Academy Coimbatore', 1052, 395);
     ctx.fillStyle = '#B4B4C0';
     ctx.font = '500 18px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(ev.venueAddress || 'Coimbatore', 1052, 518);
+    ctx.fillText(ev.venueAddress || 'Coimbatore', 1052, 458);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 675, 1600, 285);
