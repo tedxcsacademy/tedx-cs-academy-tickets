@@ -266,6 +266,8 @@ window.TicketApp = (() => {
     document.getElementById('tk-event-time').textContent = `Gates ${ev.gatesOpen || '08:15 AM IST'} • ${ev.timeDisplay || ''}`;
     document.getElementById('tk-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('tk-venue-addr').textContent = ev.venueAddress || 'Coimbatore';
+    const mapsLink = document.getElementById('tk-maps-link');
+    if (mapsLink) mapsLink.href = ev.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
     document.getElementById('tk-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
 
     const rejBanner = document.getElementById('tk-rejection-banner');

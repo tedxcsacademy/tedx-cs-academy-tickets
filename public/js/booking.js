@@ -278,6 +278,22 @@ window.BookingApp = (() => {
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
     document.getElementById('footer-contact').textContent = ev.contactEmail || 'tedxcsacademy@gmail.com';
 
+    const mapUrl = ev.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
+    for (const linkId of ['hero-venue-link', 'venue-map-link', 'faq-venue-link', 'footer-map-link']) {
+      const el = document.getElementById(linkId);
+      if (el) el.href = mapUrl;
+    }
+    const venueNameEl = document.getElementById('venue-card-name');
+    if (venueNameEl) venueNameEl.textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
+    const venueAddrEl = document.getElementById('venue-card-addr');
+    if (venueAddrEl) venueAddrEl.textContent = ev.venueAddress || 'Kovaipudur, Coimbatore, Tamil Nadu 641042';
+    const venueDateEl = document.getElementById('venue-card-date');
+    if (venueDateEl) venueDateEl.textContent = ev.dateDisplay || 'Friday, December 18, 2026';
+    const venueTimeEl = document.getElementById('venue-card-time');
+    if (venueTimeEl) venueTimeEl.textContent = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
+    const venueGatesEl = document.getElementById('venue-card-gates');
+    if (venueGatesEl) venueGatesEl.textContent = ev.gatesOpen || '08:15 AM IST';
+
     const pill = document.getElementById('hero-sale-pill');
     if (pill) {
       const tiers = config.tiers || [];

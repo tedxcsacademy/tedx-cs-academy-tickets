@@ -808,6 +808,7 @@ window.AdminApp = (() => {
     document.getElementById('cfg-ev-gates').value = event.gatesOpen || '';
     document.getElementById('cfg-ev-venue').value = event.venueName || '';
     document.getElementById('cfg-ev-addr').value = event.venueAddress || '';
+    document.getElementById('cfg-ev-map').value = event.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
     document.getElementById('cfg-ev-email').value = event.contactEmail || '';
     document.getElementById('cfg-ev-capacity').value = event.totalCapacity || 100;
     document.getElementById('cfg-ev-manual').checked = event.requireManualVerification !== false;
@@ -939,6 +940,7 @@ window.AdminApp = (() => {
       gatesOpen: document.getElementById('cfg-ev-gates').value.trim(),
       venueName: document.getElementById('cfg-ev-venue').value.trim(),
       venueAddress: document.getElementById('cfg-ev-addr').value.trim(),
+      venueMapUrl: document.getElementById('cfg-ev-map').value.trim() || 'https://share.google/V2NxaaXZuupWZ4OjQ',
       contactEmail: document.getElementById('cfg-ev-email').value.trim(),
       totalCapacity: Number(document.getElementById('cfg-ev-capacity').value) || 100,
       requireManualVerification: document.getElementById('cfg-ev-manual').checked

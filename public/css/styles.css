@@ -1505,3 +1505,80 @@ table.data-table tr:hover td {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   padding-top: 14px;
 }
+
+/* Interactive Venue Meta Pill & Venue Map Section */
+.meta-pill-link {
+  text-decoration: none;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.meta-pill-link:hover {
+  border-color: rgba(235, 0, 40, 0.55);
+  background: rgba(235, 0, 40, 0.08);
+  transform: translateY(-1px);
+}
+
+.venue-card {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 28px;
+  background: linear-gradient(160deg, rgba(24, 24, 32, 0.94), rgba(14, 14, 18, 0.98));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  align-items: stretch;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.45);
+}
+
+.venue-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.venue-meta-list {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.88rem;
+}
+
+.venue-meta-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.venue-map-wrap {
+  position: relative;
+  min-height: 300px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #121218;
+}
+
+.venue-map-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  border: 0;
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .venue-card {
+    grid-template-columns: 1fr;
+    padding: 20px 16px;
+    gap: 20px;
+  }
+  .venue-map-wrap,
+  .venue-map-frame {
+    min-height: 260px;
+  }
+}
