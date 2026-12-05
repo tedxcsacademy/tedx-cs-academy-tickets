@@ -272,7 +272,7 @@ window.BookingApp = (() => {
     grid.innerHTML = tiers
       .map((t) => {
         const st = getTierWindowState(t, now);
-        const isSel = t.id === selectedTierId;
+        const isSel = st.open && t.id === selectedTierId;
         const perksHtml = (t.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
         const origHtml =
           t.originalPrice && Number(t.originalPrice) > Number(t.price)
@@ -280,6 +280,7 @@ window.BookingApp = (() => {
             : '';
         const statusColor =
           st.state === 'OPEN' ? 'var(--green)' : st.state === 'UPCOMING' ? 'var(--amber)' : 'var(--crimson)';
+        const rightLabel = !st.open ? (st.state === 'UPCOMING' ? 'Coming Soon' : 'Unavailable') : isSel ? '✓ Selected' : 'Select →';
         return `
           <div class="tier-card ${isSel ? 'selected' : ''}" style="${st.open ? '' : 'opacity:0.78;'}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
             <span class="tier-badge">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
@@ -291,8 +292,8 @@ window.BookingApp = (() => {
               <span style="color:${statusColor};font-weight:700;">
                 ${escapeHtml(st.label)}
               </span>
-              <span style="font-weight:800;color:${isSel ? 'var(--ted-red)' : '#fff'};">
-                ${!st.open ? escapeHtml(st.label) : isSel ? '✓ Selected' : 'Select →'}
+              <span style="font-weight:800;color:${isSel ? 'var(--ted-red)' : st.open ? '#fff' : 'var(--text-muted)'};">
+                ${rightLabel}
               </span>
             </div>
           </div>
