@@ -141,41 +141,90 @@
 
       <!-- TAB 3: GATE CHECK-IN & VERIFIER -->
       <section id="tab-scanner" class="admin-tab-panel" style="display:none;">
+        <div class="scanner-live-strip">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <span class="scanner-live-badge"><span class="scanner-live-dot"></span> Live Supabase Gate Sync</span>
+            <span style="font-size:0.86rem;color:var(--text-secondary);">
+              Checked In: <strong id="scan-stat-checkedin" style="color:#ffffff;font-family:var(--font-mono);">0</strong>
+              <span style="color:var(--text-muted);">/ <span id="scan-stat-verified">0</span> verified passes</span>
+            </span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.82rem;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="gate-auto-checkin" checked />
+            Auto check-in on scan &amp; update DB immediately
+          </label>
+        </div>
+
         <div class="payment-grid">
           <div class="bank-card">
-            <span class="tier-badge">GATE VERIFICATION</span>
-            <h2 style="margin:0 0 8px;font-size:1.3rem;font-weight:800;">Scan Barcode / QR or Enter Ticket ID</h2>
-            <p style="margin:0 0 16px;font-size:0.86rem;color:var(--text-secondary);">
-              Works with USB barcode scanners, manual Ticket ID entry, or your device camera.
-            </p>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="tier-badge" style="margin-bottom:6px;">MOBILE CAMERA &amp; BARCODE SCANNER</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Scan Pass QR or Barcode</h2>
+              </div>
+            </div>
 
-            <form id="gate-scan-form" style="display:flex;gap:10px;flex-wrap:wrap;">
-              <input id="gate-code-input" class="input" style="flex:1;min-width:200px;font-family:var(--font-mono);" placeholder="TEDXCSA-26-XXXXXX or scan QR/Barcode" autofocus />
-              <button type="submit" class="btn btn-primary">Verify Ticket</button>
-            </form>
-
-            <label style="display:inline-flex;align-items:center;gap:8px;margin-top:12px;font-size:0.84rem;color:var(--text-secondary);cursor:pointer;">
-              <input type="checkbox" id="gate-auto-checkin" checked />
-              Auto-mark Verified tickets as Checked-In immediately on scan
-            </label>
-
-            <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <strong style="font-size:0.9rem;">Camera QR / Barcode Scanner</strong>
-                <div style="display:flex;gap:8px;">
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-start-cam" onclick="window.AdminApp.startCameraScanner()">Start Camera</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-stop-cam" style="display:none;" onclick="window.AdminApp.stopCameraScanner()">Stop</button>
+            <div class="scanner-viewport" id="scanner-viewport">
+              <div id="scanner-reader"></div>
+              <div class="scanner-idle-state" id="scanner-idle-state">
+                <div class="scanner-idle-icon">
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+                </div>
+                <div style="font-weight:800;font-size:1rem;color:#ffffff;">Ready for Mobile Gate Check-In</div>
+                <p style="margin:0;font-size:0.82rem;color:var(--text-secondary);max-width:290px;">
+                  Works on iPhone Safari &amp; Android Chrome for both digital E-Tickets and printed physical passes.
+                </p>
+                <button type="button" class="btn btn-primary" id="btn-start-cam-hero" onclick="window.AdminApp.startCameraScanner()">
+                  Start Mobile Camera Scanner
+                </button>
+              </div>
+              <div class="scanner-hud" id="scanner-hud">
+                <div class="scanner-hud-top">
+                  <span class="scanner-hud-pill"><span class="scanner-live-dot"></span> <span id="scanner-hud-status">Point at QR or Barcode</span></span>
+                </div>
+                <div class="scanner-reticle">
+                  <span class="scanner-corner tl"></span>
+                  <span class="scanner-corner tr"></span>
+                  <span class="scanner-corner bl"></span>
+                  <span class="scanner-corner br"></span>
+                  <div class="scanner-laser"></div>
                 </div>
               </div>
-              <video id="scanner-video" autoplay playsinline muted style="display:none;width:100%;max-height:260px;border-radius:12px;background:#000;object-fit:cover;"></video>
-              <div id="scanner-cam-note" style="font-size:0.78rem;color:var(--text-muted);"></div>
+            </div>
+
+            <div class="scanner-controls-bar">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-start-cam" onclick="window.AdminApp.startCameraScanner()">Start Camera</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-stop-cam" style="display:none;" onclick="window.AdminApp.stopCameraScanner()">Stop Camera</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-flip-cam" style="display:none;" onclick="window.AdminApp.flipCamera()">Flip Camera</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-torch-cam" style="display:none;" onclick="window.AdminApp.toggleTorch()">Flashlight</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sound-cam" onclick="window.AdminApp.toggleSound()">Sound: ON</button>
+              <input type="file" id="scanner-file-input" accept="image/*" capture="environment" hidden />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('scanner-file-input').click()">Scan Photo</button>
+            </div>
+            <div id="scanner-cam-note" style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;"></div>
+
+            <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border-subtle);">
+              <form id="gate-scan-form" style="display:flex;gap:10px;flex-wrap:wrap;">
+                <input id="gate-code-input" class="input" style="flex:1;min-width:190px;font-family:var(--font-mono);" placeholder="TEDXCSA-26-XXXXXX or scan barcode" autofocus />
+                <button type="submit" class="btn btn-primary">Verify Pass</button>
+              </form>
             </div>
           </div>
 
-          <div class="bank-card" id="gate-result-card">
-            <span class="tier-badge">SCAN RESULT</span>
-            <div id="gate-result-body" style="color:var(--text-muted);font-size:0.92rem;padding:24px 0;">
-              Awaiting scan or Ticket ID lookup...
+          <div style="display:grid;gap:18px;align-content:start;">
+            <div class="bank-card" id="gate-result-card">
+              <span class="tier-badge">LAST SCANNED PASS</span>
+              <div id="gate-result-body" style="color:var(--text-muted);font-size:0.92rem;padding:18px 0;">
+                Awaiting scan or Ticket ID lookup...
+              </div>
+            </div>
+
+            <div class="bank-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <span class="tier-badge" style="margin:0;">RECENT GATE CHECK-INS</span>
+                <span style="font-size:0.76rem;color:var(--text-muted);" id="scanner-recent-count">Latest 8</span>
+              </div>
+              <div id="scanner-recent-list" style="display:grid;gap:8px;"></div>
             </div>
           </div>
         </div>
@@ -377,7 +426,20 @@
     </div>
   </div>
 
+  <!-- ANIMATED GATE VERIFICATION OVERLAY -->
+  <div class="scan-overlay" id="scan-overlay" role="dialog" aria-modal="true" aria-labelledby="scan-overlay-title">
+    <div class="scan-sheet" id="scan-sheet">
+      <div class="scan-icon-ring" id="scan-overlay-icon"></div>
+      <div class="scan-db-pill" id="scan-overlay-pill">VERIFYING...</div>
+      <h2 class="scan-attendee-name" id="scan-overlay-title">Checking Database...</h2>
+      <p style="margin:0;font-size:0.88rem;color:var(--text-secondary);" id="scan-overlay-subtitle"></p>
+      <div id="scan-overlay-details"></div>
+      <div id="scan-overlay-actions" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;"></div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/vendor/html5-qrcode.min.js"></script>
   <script src="/js/brand.js"></script>
   <script src="/js/supabase-client.js"></script>
   <script src="/js/admin.js"></script>

@@ -5,8 +5,16 @@ window.AdminApp = (() => {
   let currentUser = null;
   let dashboardData = null;
   let bookingFilter = 'PENDING_VERIFICATION';
-  let cameraStream = null;
-  let cameraScanTimer = null;
+  let html5QrScanner = null;
+  let scannerActive = false;
+  let scannerPaused = false;
+  let availableCameras = [];
+  let currentCameraIdx = 0;
+  let torchEnabled = false;
+  let soundEnabled = true;
+  let scanInFlight = false;
+  let lastScannedCode = '';
+  let lastScannedAt = 0;
 
   async function init() {
     document.getElementById('nav-brand').innerHTML = renderLockup({});
@@ -20,6 +28,15 @@ window.AdminApp = (() => {
     document.getElementById('gate-scan-form').addEventListener('submit', (e) => {
       e.preventDefault();
       verifyGateScan(document.getElementById('gate-code-input').value.trim());
+    });
+    document.getElementById('scanner-file-input')?.addEventListener('change', scanPhotoFile);
+    document.getElementById('scan-overlay')?.addEventListener('click', (e) => {
+      if (e.target.id === 'scan-overlay' && !scanInFlight) dismissScanOverlay();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('scan-overlay')?.classList.contains('open') && !scanInFlight) {
+        dismissScanOverlay();
+      }
     });
     document.getElementById('cfg-qr-file').addEventListener('change', uploadCustomQr);
 
@@ -199,6 +216,11 @@ window.AdminApp = (() => {
   function renderStats() {
     const a = dashboardData.analytics;
     document.getElementById('pending-count-pill').textContent = a.pendingBookings;
+    const scanCheckedEl = document.getElementById('scan-stat-checkedin');
+    const scanVerEl = document.getElementById('scan-stat-verified');
+    if (scanCheckedEl) scanCheckedEl.textContent = a.checkedInCount;
+    if (scanVerEl) scanVerEl.textContent = a.verifiedTickets;
+    renderRecentCheckIns();
 
     document.getElementById('admin-stats-row').innerHTML = `
       <div class="stat-card">
@@ -593,96 +615,355 @@ window.AdminApp = (() => {
     }
   }
 
-  function playTone(type) {
+  function vibrate(pattern) {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      if (type === 'ok') {
-        osc.frequency.setValueAtTime(660, ctx.currentTime);
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.08);
-      } else if (type === 'warn') {
-        osc.frequency.setValueAtTime(440, ctx.currentTime);
-      } else {
-        osc.frequency.setValueAtTime(220, ctx.currentTime);
-      }
-      gain.gain.setValueAtTime(0.14, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.28);
+      if (navigator.vibrate) navigator.vibrate(pattern);
     } catch {
       // ignore
     }
   }
 
+  function playTone(type) {
+    if (!soundEnabled) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+      const now = ctx.currentTime;
+
+      if (type === 'ok') {
+        const o1 = ctx.createOscillator();
+        const o2 = ctx.createOscillator();
+        o1.type = 'sine';
+        o2.type = 'sine';
+        o1.frequency.setValueAtTime(660, now);
+        o2.frequency.setValueAtTime(990, now + 0.09);
+        o1.connect(gain);
+        o2.connect(gain);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        o1.start(now);
+        o1.stop(now + 0.11);
+        o2.start(now + 0.09);
+        o2.stop(now + 0.34);
+      } else if (type === 'warn') {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(460, now);
+        osc.frequency.setValueAtTime(380, now + 0.12);
+        osc.connect(gain);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      } else {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.setValueAtTime(160, now + 0.12);
+        osc.connect(gain);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function renderRecentCheckIns() {
+    const listEl = document.getElementById('scanner-recent-list');
+    if (!listEl || !dashboardData?.tickets) return;
+    const recent = dashboardData.tickets
+      .filter((t) => t.checked_in && t.checked_in_at)
+      .sort((a, b) => new Date(b.checked_in_at) - new Date(a.checked_in_at))
+      .slice(0, 8);
+
+    if (recent.length === 0) {
+      listEl.innerHTML = '<div style="font-size:0.84rem;color:var(--text-muted);padding:6px 0;">No delegates checked in yet.</div>';
+      return;
+    }
+
+    listEl.innerHTML = recent
+      .map(
+        (t) => `
+        <div class="scan-recent-item">
+          <div>
+            <div style="font-weight:700;color:#fff;">${escapeHtml(t.full_name)}</div>
+            <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);">${escapeHtml(t.ticket_id)}</div>
+          </div>
+          <div style="text-align:right;">
+            <span class="status-pill status-CHECKED_IN" style="font-size:0.68rem;">● Checked In</span>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">${new Date(t.checked_in_at).toLocaleTimeString('en-IN')}</div>
+          </div>
+        </div>`
+      )
+      .join('');
+  }
+
+  function showScanOverlay({ state, pill, title, subtitle = '', detailsHtml = '', actionsHtml = '' }) {
+    const overlay = document.getElementById('scan-overlay');
+    const sheet = document.getElementById('scan-sheet');
+    const iconEl = document.getElementById('scan-overlay-icon');
+    const pillEl = document.getElementById('scan-overlay-pill');
+    const titleEl = document.getElementById('scan-overlay-title');
+    const subEl = document.getElementById('scan-overlay-subtitle');
+    const detEl = document.getElementById('scan-overlay-details');
+    const actEl = document.getElementById('scan-overlay-actions');
+    if (!overlay || !sheet) return;
+
+    sheet.className = `scan-sheet state-${state}`;
+    if (state === 'loading') {
+      iconEl.innerHTML = '<div class="scan-spinner"></div>';
+    } else if (state === 'ok') {
+      iconEl.innerHTML = `
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path class="scan-check-path" d="M20 6L9 17l-5-5" />
+        </svg>`;
+    } else if (state === 'warn') {
+      iconEl.innerHTML = `
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>`;
+    } else {
+      iconEl.innerHTML = `
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>`;
+    }
+
+    pillEl.textContent = pill;
+    titleEl.textContent = title;
+    subEl.textContent = subtitle;
+    detEl.innerHTML = detailsHtml;
+    actEl.innerHTML = actionsHtml;
+    overlay.classList.add('open');
+  }
+
+  function dismissScanOverlay() {
+    const overlay = document.getElementById('scan-overlay');
+    if (overlay) overlay.classList.remove('open');
+    const vp = document.getElementById('scanner-viewport');
+    if (vp) vp.classList.remove('is-flash-ok');
+
+    if (scannerActive && scannerPaused && html5QrScanner) {
+      try {
+        html5QrScanner.resume();
+        scannerPaused = false;
+        const hudStatus = document.getElementById('scanner-hud-status');
+        if (hudStatus) hudStatus.textContent = 'Point at QR or Barcode';
+      } catch {
+        scannerPaused = false;
+      }
+    }
+    const inputEl = document.getElementById('gate-code-input');
+    if (inputEl && !scannerActive) inputEl.focus();
+  }
+
   async function verifyGateScan(code) {
-    if (!code) return;
+    const rawCode = String(code || '').trim();
+    if (!rawCode || scanInFlight) return;
+    scanInFlight = true;
+
     const autoCheckIn = document.getElementById('gate-auto-checkin').checked;
     const body = document.getElementById('gate-result-body');
 
+    if (scannerActive && !scannerPaused && html5QrScanner) {
+      try {
+        html5QrScanner.pause(true);
+        scannerPaused = true;
+      } catch {
+        // ignore
+      }
+    }
+
+    showScanOverlay({
+      state: 'loading',
+      pill: 'QUERYING LIVE DATABASE',
+      title: 'Verifying Pass...',
+      subtitle: rawCode
+    });
+
     try {
-      let ticketIdQuery = code;
+      let ticketIdQuery = rawCode;
       let providedSig = null;
 
-      if (code.startsWith('TEDXCSA|')) {
-        const parts = code.split('|');
+      if (rawCode.startsWith('TEDXCSA|')) {
+        const parts = rawCode.split('|');
         ticketIdQuery = parts[1] || '';
         providedSig = parts[2] || null;
-      } else if (code.includes('id=')) {
+      } else if (rawCode.includes('id=')) {
         try {
-          const u = new URL(code.startsWith('http') ? code : `https://tedx.local/${code}`);
-          ticketIdQuery = u.searchParams.get('id') || code;
+          const u = new URL(rawCode.startsWith('http') ? rawCode : `https://tedx.local/${rawCode}`);
+          ticketIdQuery = u.searchParams.get('id') || rawCode;
         } catch {
           // ignore
         }
       }
 
       const norm = ticketIdQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const { data: row } = await SB.client
+      const { data: initialRow, error: fetchErr } = await SB.client
         .from('tickets')
         .select('*')
         .or(`ticket_id.ilike.${ticketIdQuery},barcode_payload.ilike.${norm}`)
         .maybeSingle();
 
+      if (fetchErr) throw fetchErr;
+
+      let row = initialRow;
+
       if (!row) {
         playTone('err');
+        vibrate([170, 60, 170]);
         body.innerHTML = `<div style="padding:18px;border-radius:14px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-weight:700;">✕ INVALID: Ticket ID not found in Supabase database.</div>`;
+        showScanOverlay({
+          state: 'err',
+          pill: 'NOT FOUND IN DATABASE',
+          title: 'Invalid Ticket',
+          subtitle: 'This QR / Ticket ID does not match any pass in Supabase.',
+          detailsHtml: `<div class="scan-detail-box"><div class="scan-detail-row"><span style="color:var(--text-muted);">Scanned Code</span><code class="mono">${escapeHtml(rawCode)}</code></div></div>`,
+          actionsHtml: `<button type="button" class="btn btn-primary" style="width:100%;" onclick="window.AdminApp.dismissScanOverlay()">Scan Next Pass →</button>`
+        });
         return;
       }
 
       if (providedSig && providedSig !== row.signature) {
         playTone('err');
+        vibrate([170, 60, 170]);
         body.innerHTML = `<div style="padding:18px;border-radius:14px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-weight:700;">✕ INVALID SIGNATURE: Counterfeit or altered QR code!</div>`;
+        showScanOverlay({
+          state: 'err',
+          pill: 'SECURITY ALERT',
+          title: 'Signature Mismatch',
+          subtitle: 'Counterfeit or tampered QR payload detected.',
+          detailsHtml: `<div class="scan-detail-box"><div class="scan-detail-row"><span style="color:var(--text-muted);">Ticket ID</span><code class="mono">${escapeHtml(row.ticket_id)}</code></div></div>`,
+          actionsHtml: `<button type="button" class="btn btn-primary" style="width:100%;" onclick="window.AdminApp.dismissScanOverlay()">Scan Next Pass →</button>`
+        });
         return;
       }
 
       let checkInChanged = false;
       if (autoCheckIn && row.status === 'VERIFIED' && !row.checked_in) {
         const now = new Date().toISOString();
-        await SB.client.from('tickets').update({ checked_in: true, checked_in_at: now }).eq('id', row.id);
-        row.checked_in = true;
-        row.checked_in_at = now;
-        checkInChanged = true;
-        await SB.client.from('audit_logs').insert({
-          actor_id: currentUser.id,
-          action: 'GATE_CHECKIN',
-          actor: currentUser.email,
-          target_id: row.ticket_id,
-          details: { name: row.full_name }
-        });
+        const { data: updatedRow, error: updErr } = await SB.client
+          .from('tickets')
+          .update({ checked_in: true, checked_in_at: now })
+          .eq('id', row.id)
+          .eq('checked_in', false)
+          .select('*')
+          .maybeSingle();
+
+        if (updErr) throw updErr;
+
+        if (updatedRow) {
+          row = updatedRow;
+          checkInChanged = true;
+          await SB.client.from('audit_logs').insert({
+            actor_id: currentUser.id,
+            action: 'GATE_CHECKIN',
+            actor: currentUser.email,
+            target_id: row.ticket_id,
+            details: { name: row.full_name, method: scannerActive ? 'MOBILE_CAMERA' : 'MANUAL_OR_USB' }
+          });
+        } else {
+          // Another gate device checked this ticket in simultaneously
+          const { data: freshRow } = await SB.client.from('tickets').select('*').eq('id', row.id).maybeSingle();
+          if (freshRow) row = freshRow;
+        }
       }
 
       const valid = row.status === 'VERIFIED';
-      if (!valid) playTone('err');
-      else if (row.checked_in && !checkInChanged) playTone('warn');
-      else playTone('ok');
+      const vp = document.getElementById('scanner-viewport');
+
+      if (!valid) {
+        playTone('err');
+        vibrate([170, 60, 170]);
+      } else if (row.checked_in && !checkInChanged) {
+        playTone('warn');
+        vibrate([110, 50, 110]);
+      } else {
+        playTone('ok');
+        vibrate([70, 35, 110]);
+        if (vp) vp.classList.add('is-flash-ok');
+      }
+
+      const checkedInTimeStr = row.checked_in_at ? new Date(row.checked_in_at).toLocaleString('en-IN') : '—';
+      const detailBoxHtml = `
+        <div class="scan-detail-box">
+          <div class="scan-detail-row">
+            <span style="color:var(--text-muted);">Ticket ID</span>
+            <code class="mono" style="color:#fff;font-weight:800;">${escapeHtml(row.ticket_id)}</code>
+          </div>
+          <div class="scan-detail-row">
+            <span style="color:var(--text-muted);">Booking Ref</span>
+            <span class="mono">${escapeHtml(row.booking_ref)}</span>
+          </div>
+          <div class="scan-detail-row">
+            <span style="color:var(--text-muted);">Category</span>
+            <span>${escapeHtml(row.category || 'Attendee')}${row.institution ? ' • ' + escapeHtml(row.institution) : ''}</span>
+          </div>
+          ${
+            row.checked_in
+              ? `<div class="scan-detail-row">
+                   <span style="color:var(--text-muted);">Checked In</span>
+                   <strong style="color:#6ee7b7;">${escapeHtml(checkedInTimeStr)}</strong>
+                 </div>`
+              : ''
+          }
+        </div>`;
+
+      if (!valid) {
+        showScanOverlay({
+          state: 'err',
+          pill: `STATUS: ${row.status}`,
+          title: 'Pass Not Verified',
+          subtitle: `${row.full_name} — Payment is not verified yet.`,
+          detailsHtml: detailBoxHtml,
+          actionsHtml: `<button type="button" class="btn btn-primary" style="width:100%;" onclick="window.AdminApp.dismissScanOverlay()">Scan Next Pass →</button>`
+        });
+      } else if (row.checked_in && !checkInChanged) {
+        showScanOverlay({
+          state: 'warn',
+          pill: '⚠ ALREADY CHECKED IN',
+          title: row.full_name,
+          subtitle: `Already scanned at ${checkedInTimeStr}`,
+          detailsHtml: detailBoxHtml,
+          actionsHtml: `
+            <button type="button" class="btn btn-primary" style="flex:1;min-width:160px;" onclick="window.AdminApp.dismissScanOverlay()">Scan Next Pass →</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(row.ticket_id)}', false).then(() => window.AdminApp.dismissScanOverlay())">Undo Check-In</button>
+          `
+        });
+      } else if (checkInChanged) {
+        showScanOverlay({
+          state: 'ok',
+          pill: '● DATABASE UPDATED — CHECKED IN',
+          title: row.full_name,
+          subtitle: 'Verified Pass • Welcome to TEDx CS Academy Coimbatore',
+          detailsHtml: detailBoxHtml,
+          actionsHtml: `<button type="button" class="btn btn-success" style="width:100%;font-size:1rem;padding:14px 20px;" onclick="window.AdminApp.dismissScanOverlay()">Scan Next Pass →</button>`
+        });
+      } else {
+        showScanOverlay({
+          state: 'ok',
+          pill: '✓ VALID VERIFIED PASS',
+          title: row.full_name,
+          subtitle: 'Verified pass (Auto check-in is currently unchecked)',
+          detailsHtml: detailBoxHtml,
+          actionsHtml: `
+            <button type="button" class="btn btn-success" style="flex:1;min-width:160px;" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(row.ticket_id)}', true).then(() => window.AdminApp.dismissScanOverlay())">Confirm Check-In Now</button>
+            <button type="button" class="btn btn-secondary" onclick="window.AdminApp.dismissScanOverlay()">Close</button>
+          `
+        });
+      }
 
       body.innerHTML = `
-        <div style="padding:18px;border-radius:14px;background:${valid ? 'rgba(16,185,129,0.1)' : 'var(--crimson-bg)'};border:1px solid ${valid ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.4)'};margin-bottom:14px;">
+        <div style="padding:16px;border-radius:14px;background:${valid ? 'rgba(16,185,129,0.1)' : 'var(--crimson-bg)'};border:1px solid ${valid ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.4)'};margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <strong style="font-size:1.1rem;">${valid ? (checkInChanged ? '✓ VALID & CHECKED IN NOW' : row.checked_in ? '⚠ ALREADY CHECKED IN' : '✓ VALID VERIFIED PASS') : `✕ NOT VALID (${escapeHtml(row.status)})`}</strong>
+            <strong style="font-size:1.05rem;">${valid ? (checkInChanged ? '✓ VERIFIED & CHECKED IN NOW' : row.checked_in ? '⚠ ALREADY CHECKED IN' : '✓ VALID VERIFIED PASS') : `✕ NOT VALID (${escapeHtml(row.status)})`}</strong>
             ${statusBadge(row.status, Boolean(row.checked_in))}
           </div>
         </div>
@@ -691,9 +972,8 @@ window.AdminApp = (() => {
           <div><span style="color:var(--text-muted);">Delegate:</span> <strong style="font-size:1.1rem;">${escapeHtml(row.full_name)}</strong></div>
           <div><span style="color:var(--text-muted);">Ticket ID:</span> <code style="font-family:var(--font-mono);">${escapeHtml(row.ticket_id)}</code></div>
           <div><span style="color:var(--text-muted);">Category:</span> ${escapeHtml(row.category)} • ${escapeHtml(row.institution || '—')}</div>
-          <div><span style="color:var(--text-muted);">Pass &amp; Zone:</span> <strong>${escapeHtml(row.tier_name)}</strong> — <span style="color:#ff5d77;">${escapeHtml(row.seat_zone)}</span></div>
-          <div><span style="color:var(--text-muted);">DOB / City:</span> ${formatDateDisplay(row.dob)} (${row.age} yrs) • ${escapeHtml(row.city || 'Coimbatore')}</div>
-          ${row.checked_in_at ? `<div><span style="color:var(--text-muted);">Checked In At:</span> ${new Date(row.checked_in_at).toLocaleString('en-IN')}</div>` : ''}
+          <div><span style="color:var(--text-muted);">DOB / Booking Ref:</span> ${formatDateDisplay(row.dob)} (${row.age} yrs) • <span class="mono">${escapeHtml(row.booking_ref)}</span></div>
+          ${row.checked_in_at ? `<div><span style="color:var(--text-muted);">Checked In At:</span> ${escapeHtml(checkedInTimeStr)}</div>` : ''}
         </div>
 
         ${
@@ -711,68 +991,204 @@ window.AdminApp = (() => {
       document.getElementById('gate-code-input').value = '';
     } catch (err) {
       playTone('err');
-      toast(err.message);
+      vibrate([170, 60, 170]);
+      showScanOverlay({
+        state: 'err',
+        pill: 'DATABASE ERROR',
+        title: 'Verification Failed',
+        subtitle: err.message || 'Could not reach Supabase database.',
+        actionsHtml: `<button type="button" class="btn btn-primary" style="width:100%;" onclick="window.AdminApp.dismissScanOverlay()">Try Again</button>`
+      });
+    } finally {
+      scanInFlight = false;
     }
   }
 
-  async function startCameraScanner() {
-    const video = document.getElementById('scanner-video');
+  function updateTorchUi(supported) {
+    const torchBtn = document.getElementById('btn-torch-cam');
+    if (!torchBtn) return;
+    torchBtn.style.display = supported ? 'inline-flex' : 'none';
+    torchBtn.textContent = torchEnabled ? 'Flashlight: ON' : 'Flashlight';
+    torchBtn.classList.toggle('btn-primary', torchEnabled);
+    torchBtn.classList.toggle('btn-secondary', !torchEnabled);
+  }
+
+  async function startCameraScanner(cameraOverrideId = null) {
     const note = document.getElementById('scanner-cam-note');
-    if (!('BarcodeDetector' in window)) {
-      note.textContent = 'Browser BarcodeDetector is unavailable in this browser; please use a USB scanner or enter the Ticket ID above.';
+    const viewport = document.getElementById('scanner-viewport');
+    const idleState = document.getElementById('scanner-idle-state');
+
+    if (!window.Html5Qrcode) {
+      note.textContent = 'Camera scanner library failed to load. Please refresh or enter Ticket ID above.';
       return;
     }
+
+    if (scannerActive) {
+      await stopCameraScanner();
+    }
+
     try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      video.srcObject = cameraStream;
-      video.style.display = 'block';
+      note.textContent = 'Requesting rear camera permission...';
+      if (idleState) idleState.style.display = 'none';
+
+      const formatsToSupport = window.Html5QrcodeSupportedFormats
+        ? [window.Html5QrcodeSupportedFormats.QR_CODE, window.Html5QrcodeSupportedFormats.CODE_128]
+        : undefined;
+
+      html5QrScanner = new window.Html5Qrcode('scanner-reader', {
+        formatsToSupport,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false
+      });
+
+      let cameraConfig = { facingMode: 'environment' };
+      try {
+        availableCameras = await window.Html5Qrcode.getCameras();
+        if (cameraOverrideId) {
+          cameraConfig = cameraOverrideId;
+        } else if (availableCameras.length > 0) {
+          const backIdx = availableCameras.findIndex((c) => /back|rear|environment/i.test(c.label || ''));
+          currentCameraIdx = backIdx >= 0 ? backIdx : availableCameras.length - 1;
+          if (availableCameras[currentCameraIdx]?.id && availableCameras[currentCameraIdx].label) {
+            cameraConfig = availableCameras[currentCameraIdx].id;
+          }
+        }
+      } catch {
+        // Ignore enumerate failure; fallback to facingMode environment
+      }
+
+      const scanConfig = {
+        fps: 15,
+        qrbox: (vw, vh) => {
+          const edge = Math.max(160, Math.min(250, Math.floor(Math.min(vw, vh) * 0.72)));
+          return { width: edge, height: edge };
+        },
+        aspectRatio: 1.0
+      };
+
+      await html5QrScanner.start(
+        cameraConfig,
+        scanConfig,
+        (decodedText) => {
+          const now = Date.now();
+          if (scanInFlight || scannerPaused) return;
+          if (decodedText === lastScannedCode && now - lastScannedAt < 2500) return;
+          lastScannedCode = decodedText;
+          lastScannedAt = now;
+          const hudStatus = document.getElementById('scanner-hud-status');
+          if (hudStatus) hudStatus.textContent = 'Code Detected — Checking...';
+          verifyGateScan(decodedText);
+        },
+        () => {}
+      );
+
+      scannerActive = true;
+      scannerPaused = false;
+      torchEnabled = false;
+      if (viewport) viewport.classList.add('is-active');
       document.getElementById('btn-start-cam').style.display = 'none';
       document.getElementById('btn-stop-cam').style.display = 'inline-flex';
-      note.textContent = 'Camera active — point at QR code or Code128 barcode.';
+      const flipBtn = document.getElementById('btn-flip-cam');
+      if (flipBtn) flipBtn.style.display = availableCameras.length > 1 ? 'inline-flex' : 'none';
 
-      const detector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128'] });
-      let lastCode = '';
-      let lastAt = 0;
+      try {
+        const caps = html5QrScanner.getRunningTrackCameraCapabilities();
+        updateTorchUi(Boolean(caps?.torchFeature?.()?.isSupported?.()));
+      } catch {
+        updateTorchUi(false);
+      }
 
-      cameraScanTimer = setInterval(async () => {
-        if (video.readyState < 2) return;
-        try {
-          const codes = await detector.detect(video);
-          if (codes.length > 0) {
-            const val = codes[0].rawValue;
-            if (val && (val !== lastCode || Date.now() - lastAt > 3500)) {
-              lastCode = val;
-              lastAt = Date.now();
-              verifyGateScan(val);
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }, 350);
+      note.textContent = 'Camera live — point at any E-Ticket QR code or Code 128 barcode.';
     } catch (err) {
-      note.textContent = `Camera permission error: ${err.message}`;
+      scannerActive = false;
+      if (idleState) idleState.style.display = 'flex';
+      if (viewport) viewport.classList.remove('is-active');
+      note.textContent = `Camera permission / launch error: ${err?.message || err}. You can also tap "Scan Photo" or type the Ticket ID.`;
     }
   }
 
-  function stopCameraScanner() {
-    if (cameraScanTimer) {
-      clearInterval(cameraScanTimer);
-      cameraScanTimer = null;
+  async function stopCameraScanner() {
+    scannerPaused = false;
+    torchEnabled = false;
+    updateTorchUi(false);
+
+    if (html5QrScanner) {
+      try {
+        if (scannerActive) await html5QrScanner.stop();
+      } catch {
+        // ignore
+      }
+      try {
+        html5QrScanner.clear();
+      } catch {
+        // ignore
+      }
+      html5QrScanner = null;
     }
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((tr) => tr.stop());
-      cameraStream = null;
-    }
-    const video = document.getElementById('scanner-video');
-    if (video) {
-      video.srcObject = null;
-      video.style.display = 'none';
-    }
+
+    scannerActive = false;
+    const vp = document.getElementById('scanner-viewport');
+    if (vp) vp.classList.remove('is-active', 'is-flash-ok');
+    const idleState = document.getElementById('scanner-idle-state');
+    if (idleState) idleState.style.display = 'flex';
+
     const startBtn = document.getElementById('btn-start-cam');
     const stopBtn = document.getElementById('btn-stop-cam');
+    const flipBtn = document.getElementById('btn-flip-cam');
     if (startBtn) startBtn.style.display = 'inline-flex';
     if (stopBtn) stopBtn.style.display = 'none';
+    if (flipBtn) flipBtn.style.display = 'none';
+  }
+
+  async function flipCamera() {
+    if (!availableCameras || availableCameras.length < 2) return;
+    currentCameraIdx = (currentCameraIdx + 1) % availableCameras.length;
+    await startCameraScanner(availableCameras[currentCameraIdx].id);
+  }
+
+  async function toggleTorch() {
+    if (!html5QrScanner || !scannerActive) return;
+    try {
+      const caps = html5QrScanner.getRunningTrackCameraCapabilities();
+      const torch = caps?.torchFeature?.();
+      if (!torch?.isSupported?.()) return;
+      torchEnabled = !torchEnabled;
+      await torch.apply(torchEnabled);
+      updateTorchUi(true);
+    } catch (err) {
+      torchEnabled = false;
+      updateTorchUi(false);
+      toast('Flashlight unavailable on this lens.');
+    }
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    const btn = document.getElementById('btn-sound-cam');
+    if (btn) btn.textContent = soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+  }
+
+  async function scanPhotoFile(e) {
+    const file = e.target?.files?.[0];
+    if (!file || !window.Html5Qrcode) return;
+    const wasActive = scannerActive;
+    if (wasActive) await stopCameraScanner();
+
+    try {
+      const formatsToSupport = window.Html5QrcodeSupportedFormats
+        ? [window.Html5QrcodeSupportedFormats.QR_CODE, window.Html5QrcodeSupportedFormats.CODE_128]
+        : undefined;
+      const tempScanner = new window.Html5Qrcode('scanner-reader', { formatsToSupport, verbose: false });
+      const decoded = await tempScanner.scanFile(file, false);
+      tempScanner.clear();
+      await verifyGateScan(decoded);
+    } catch {
+      playTone('err');
+      vibrate([150, 60, 150]);
+      toast('No readable TEDx QR code or barcode found in that photo.');
+    } finally {
+      e.target.value = '';
+    }
   }
 
   function renderSettings() {
@@ -1065,8 +1481,12 @@ window.AdminApp = (() => {
     deleteBooking,
     toggleCheckIn,
     verifyGateScan,
+    dismissScanOverlay,
     startCameraScanner,
     stopCameraScanner,
+    flipCamera,
+    toggleTorch,
+    toggleSound,
     clearCustomQr,
     saveAllSettings,
     downloadExport
