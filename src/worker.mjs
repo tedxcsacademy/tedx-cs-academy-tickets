@@ -506,6 +506,94 @@ export default {
         return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED' });
       }
 
+      // Bank Email / SMS Auto-Verification Webhook -> matches UTR (+ amount) in Supabase
+      if (method === 'POST' && pathname === '/api/webhooks/bank') {
+        const expectedSecret = env.BANK_WEBHOOK_SECRET || '';
+        const providedSecret =
+          request.headers.get('x-webhook-secret') ||
+          request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+          '';
+        if (!expectedSecret || providedSecret !== expectedSecret) {
+          return json({ error: 'Unauthorized webhook secret. Set BANK_WEBHOOK_SECRET in Worker secrets.' }, 401);
+        }
+
+        const body = await request.json();
+        const utr = sanitizeText(body.utr || body.reference || '', 80);
+        const amount = Number(body.amount || 0);
+        const rawText = sanitizeText(body.rawText || '', 2000);
+
+        if (!utr || utr.length < 6) {
+          return json({ error: 'Missing valid UTR / reference number.' }, 400);
+        }
+
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        if (!sbSecret) {
+          return json({ error: 'Configure SUPABASE_SECRET_KEY in Worker secrets.' }, 500);
+        }
+
+        const sbHeaders = {
+          apikey: sbSecret,
+          Authorization: `Bearer ${sbSecret}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        };
+
+        const findRes = await fetch(
+          `${sbUrl}/rest/v1/bookings?utr_number=ilike.${encodeURIComponent(utr)}&status=eq.PENDING_VERIFICATION&limit=1`,
+          { headers: sbHeaders }
+        );
+        const found = await findRes.json();
+        const target = Array.isArray(found) ? found[0] : null;
+
+        if (!target) {
+          return json({ ok: true, matched: false, utr, message: 'No pending booking found with this UTR.' });
+        }
+
+        if (amount > 0 && Math.round(amount) !== Number(target.total_amount)) {
+          return json(
+            {
+              ok: false,
+              matched: false,
+              bookingRef: target.booking_ref,
+              error: `Amount mismatch: bank credited ₹${amount}, booking expects ₹${target.total_amount}.`
+            },
+            409
+          );
+        }
+
+        const now = new Date().toISOString();
+        await fetch(`${sbUrl}/rest/v1/bookings?id=eq.${target.id}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            status: 'VERIFIED',
+            payment_provider: 'BANK_EMAIL_AUTO',
+            verified_by: 'bank-auto-verifier',
+            verified_at: now
+          })
+        });
+
+        await fetch(`${sbUrl}/rest/v1/tickets?booking_id=eq.${target.id}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({ status: 'VERIFIED' })
+        });
+
+        await fetch(`${sbUrl}/rest/v1/audit_logs`, {
+          method: 'POST',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            action: 'BANK_AUTO_VERIFIED',
+            actor: 'bank-email-script',
+            target_id: target.booking_ref,
+            details: { utr, amount, snippet: rawText.slice(0, 140) }
+          })
+        });
+
+        return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED' });
+      }
+
       if (method === 'GET' && pathname === '/api/config') {
         const event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
         const bank = await getSetting(db, 'bank', DEFAULT_CONFIG.bank);

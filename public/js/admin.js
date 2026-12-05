@@ -397,6 +397,93 @@ window.AdminApp = (() => {
     document.getElementById('admin-modal').classList.remove('open');
   }
 
+  function openBulkVerifyModal() {
+    const pending = (dashboardData?.bookings || []).filter((b) => b.status === 'PENDING_VERIFICATION');
+    document.getElementById('modal-title').textContent = '⚡ Bulk Auto-Verify Bank Statement / SMS';
+    document.getElementById('modal-body').innerHTML = `
+      <p style="margin:0 0 12px;font-size:0.86rem;color:var(--text-secondary);">
+        Ask the bank account holder to copy-paste their bank statement rows (CSV/text) or forwarded SMS credit alerts below. We will automatically match every pending booking's <strong>UTR</strong> (${pending.length} pending).
+      </p>
+      <textarea id="bulk-stmt-text" class="textarea" rows="7" placeholder="Paste bank statement CSV, passbook lines, or UPI SMS alerts here..."></textarea>
+      <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.scanBulkStatement()">Find Matching UTRs</button>
+      </div>
+      <div id="bulk-match-results" style="margin-top:16px;"></div>
+    `;
+    document.getElementById('admin-modal').classList.add('open');
+  }
+
+  function scanBulkStatement() {
+    const text = (document.getElementById('bulk-stmt-text').value || '').toUpperCase();
+    const out = document.getElementById('bulk-match-results');
+    if (!text.trim()) {
+      out.innerHTML = '<div style="color:#fca5a5;font-size:0.85rem;">Paste bank statement or SMS text first.</div>';
+      return;
+    }
+
+    const pending = (dashboardData?.bookings || []).filter((b) => b.status === 'PENDING_VERIFICATION');
+    const matched = pending.filter((b) => {
+      const utr = (b.utr_number || '').trim().toUpperCase();
+      return utr.length >= 6 && text.includes(utr);
+    });
+
+    if (matched.length === 0) {
+      out.innerHTML = '<div style="color:var(--amber);font-size:0.86rem;">No pending UTR numbers matched this text.</div>';
+      return;
+    }
+
+    out.innerHTML = `
+      <div style="margin-bottom:10px;font-weight:800;color:var(--green);">Found ${matched.length} matching pending booking(s):</div>
+      <div style="display:grid;gap:8px;margin-bottom:14px;">
+        ${matched
+          .map(
+            (b) => `
+          <div style="padding:10px 12px;border-radius:10px;background:var(--bg-obsidian);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <strong>${escapeHtml(b.primary_name)}</strong> (${escapeHtml(b.booking_ref)})
+              <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-secondary);">UTR: ${escapeHtml(b.utr_number)} • ${formatINR(b.total_amount)}</div>
+            </div>
+            <span class="status-pill status-VERIFIED">Matched</span>
+          </div>`
+          )
+          .join('')}
+      </div>
+      <button type="button" class="btn btn-success" id="bulk-verify-confirm-btn" onclick="window.AdminApp.confirmBulkVerify([${matched.map((m) => m.id).join(',')}])">
+        ✓ Verify All ${matched.length} Matched Booking(s)
+      </button>
+    `;
+  }
+
+  async function confirmBulkVerify(ids) {
+    const btn = document.getElementById('bulk-verify-confirm-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+    }
+    try {
+      const now = new Date().toISOString();
+      for (const id of ids) {
+        await SB.client
+          .from('bookings')
+          .update({ status: 'VERIFIED', rejection_reason: null, verified_by: currentUser.email, verified_at: now })
+          .eq('id', id);
+        await SB.client.from('tickets').update({ status: 'VERIFIED' }).eq('booking_id', id);
+      }
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'BULK_STATEMENT_VERIFIED',
+        actor: currentUser.email,
+        target_id: `${ids.length} bookings`,
+        details: { ids }
+      });
+      toast(`Verified ${ids.length} booking(s)!`, 'success');
+      closeModal();
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
   async function verifyBooking(id, ref) {
     try {
       const now = new Date().toISOString();
@@ -962,6 +1049,9 @@ window.AdminApp = (() => {
     setBookingFilter,
     viewProof,
     closeModal,
+    openBulkVerifyModal,
+    scanBulkStatement,
+    confirmBulkVerify,
     verifyBooking,
     rejectBooking,
     deleteBooking,
