@@ -22,7 +22,7 @@ create table if not exists public.bookings (
   tier_id text not null,
   tier_name text not null,
   unit_price integer not null check (unit_price >= 0),
-  quantity integer not null check (quantity between 1 and 10),
+  quantity integer not null check (quantity between 1 and 5),
   total_amount integer not null check (total_amount >= 0),
   payment_method text not null default 'UPI',
   payment_provider text not null default 'DIRECT',

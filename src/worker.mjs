@@ -590,8 +590,8 @@ export default {
         const paymentNote = sanitizeText(payload.paymentNote, 300);
 
         if (!tierId) return json({ error: 'Please select a ticket tier.' }, 400);
-        if (attendees.length === 0 || attendees.length > 10) {
-          return json({ error: 'Please provide between 1 and 10 attendees.' }, 400);
+        if (attendees.length === 0 || attendees.length > 5) {
+          return json({ error: 'You can book between 1 and 5 tickets per person.' }, 400);
         }
         if (!utrNumber || utrNumber.length < 4) {
           return json({ error: 'Please enter a valid UTR / Transaction Reference ID.' }, 400);

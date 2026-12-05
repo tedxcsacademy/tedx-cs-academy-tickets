@@ -2,8 +2,10 @@ window.BookingApp = (() => {
   const { escapeHtml, formatINR, renderLockup, statusBadge, toast, copyText } = window.TEDxBrand;
   const SB = window.TEDxSupabase;
 
+  const MAX_TICKETS_PER_ACCOUNT = 5;
   let config = null;
   let currentUser = null;
+  let userBookedCount = 0;
   let currentStep = 1;
   let selectedTierId = null;
   let quantity = 1;
@@ -138,6 +140,68 @@ window.BookingApp = (() => {
     }
   }
 
+  async function refreshAccountTicketCount(user) {
+    if (!user) {
+      userBookedCount = 0;
+      updateQtyControlForAccount();
+      return;
+    }
+    try {
+      const { count, error } = await SB.client
+        .from('tickets')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .in('status', ['PENDING_VERIFICATION', 'VERIFIED']);
+      if (!error && typeof count === 'number') {
+        userBookedCount = count;
+      }
+    } catch {
+      userBookedCount = 0;
+    }
+    updateQtyControlForAccount();
+  }
+
+  function updateQtyControlForAccount() {
+    const qtySelect = document.getElementById('step1-qty');
+    const notice = document.getElementById('account-limit-notice');
+    if (!qtySelect) return;
+
+    const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
+    if (remainingAllowed === 0) {
+      qtySelect.innerHTML = '<option value="0" disabled selected>Limit Reached (5 / 5 booked)</option>';
+      qtySelect.disabled = true;
+      quantity = 0;
+      if (notice) {
+        notice.style.display = 'block';
+        notice.style.background = 'var(--crimson-bg)';
+        notice.style.border = '1px solid rgba(239,68,68,0.4)';
+        notice.style.color = '#fca5a5';
+        notice.innerHTML = `You have already booked the maximum of <strong>${MAX_TICKETS_PER_ACCOUNT} tickets</strong> on this Google account. <a href="/ticket.html" style="color:#fff;text-decoration:underline;font-weight:700;">View My E-Tickets →</a>`;
+      }
+    } else {
+      qtySelect.disabled = false;
+      qtySelect.innerHTML = Array.from({ length: remainingAllowed }, (_, i) => {
+        const n = i + 1;
+        return `<option value="${n}">${n} ${n === 1 ? 'Ticket' : 'Tickets'}</option>`;
+      }).join('');
+      if (quantity < 1 || quantity > remainingAllowed) quantity = 1;
+      qtySelect.value = String(quantity);
+
+      if (notice) {
+        if (userBookedCount > 0) {
+          notice.style.display = 'block';
+          notice.style.background = 'var(--amber-bg)';
+          notice.style.border = '1px solid rgba(245,158,11,0.35)';
+          notice.style.color = '#fbbf24';
+          notice.innerHTML = `You have <strong>${userBookedCount}</strong> ticket(s) on this account. You can book up to <strong>${remainingAllowed}</strong> more (max ${MAX_TICKETS_PER_ACCOUNT} per account).`;
+        } else {
+          notice.style.display = 'none';
+        }
+      }
+    }
+    updateStep1Summary();
+  }
+
   function applyAuthState(user) {
     currentUser = user;
     SB.renderNavUserChip(user, 'nav-user-slot');
@@ -147,6 +211,7 @@ window.BookingApp = (() => {
     const banner = document.getElementById('signed-in-user-banner');
 
     if (!user) {
+      userBookedCount = 0;
       gate.style.display = 'block';
       flow.style.display = 'none';
       document.getElementById('gate-brand-lockup').innerHTML = renderLockup(config?.event || {});
@@ -156,6 +221,7 @@ window.BookingApp = (() => {
 
     gate.style.display = 'none';
     flow.style.display = 'block';
+    refreshAccountTicketCount(user);
 
     const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email;
     const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
@@ -367,13 +433,22 @@ window.BookingApp = (() => {
       return;
     }
     const st = getTierWindowState(tier);
-    const total = Number(tier.price) * quantity;
-    document.getElementById('summary-tier-label').textContent = `${tier.name} × ${quantity}`;
+    const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
+    const effectiveQty = remainingAllowed === 0 ? 0 : quantity;
+    const total = Number(tier.price) * effectiveQty;
+    document.getElementById('summary-tier-label').textContent =
+      remainingAllowed === 0 ? `${tier.name} (Account Limit Reached)` : `${tier.name} × ${effectiveQty}`;
     document.getElementById('summary-zone-label').textContent = `Zone: ${tier.seatZone || 'CS Hall Main Arena'} • ${st.label}`;
     document.getElementById('summary-total').textContent = formatINR(total);
     if (nextBtn) {
-      nextBtn.disabled = !st.open;
-      nextBtn.textContent = st.open ? 'Continue to Attendee Details →' : `${tier.name} (${st.label})`;
+      const canProceed = st.open && remainingAllowed > 0 && effectiveQty > 0;
+      nextBtn.disabled = !canProceed;
+      nextBtn.textContent =
+        remainingAllowed === 0
+          ? 'Max 5 Tickets Reached'
+          : st.open
+          ? 'Continue to Attendee Details →'
+          : `${tier.name} (${st.label})`;
     }
   }
 
@@ -630,6 +705,11 @@ window.BookingApp = (() => {
   function nextToStep2() {
     const tier = getSelectedTier();
     const st = getTierWindowState(tier);
+    const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
+    if (remainingAllowed <= 0 || quantity > remainingAllowed) {
+      toast(`Maximum ${MAX_TICKETS_PER_ACCOUNT} tickets allowed per Google account.`);
+      return;
+    }
     if (!tier || !st.open) {
       toast(tier ? `${tier.name}: ${st.label}` : 'Registration is currently closed.');
       return;
@@ -800,6 +880,21 @@ window.BookingApp = (() => {
     btn.textContent = 'Submitting & Generating E-Tickets...';
 
     try {
+      // 0. Re-verify per-account max 5 ticket limit live in Supabase
+      const { count: liveOwnedCount, error: cntErr } = await SB.client
+        .from('tickets')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', currentUser.id)
+        .in('status', ['PENDING_VERIFICATION', 'VERIFIED']);
+      if (!cntErr && typeof liveOwnedCount === 'number') {
+        userBookedCount = liveOwnedCount;
+        if (liveOwnedCount + attendeesDraft.length > MAX_TICKETS_PER_ACCOUNT) {
+          throw new Error(
+            `Maximum ${MAX_TICKETS_PER_ACCOUNT} tickets allowed per Google account. You already have ${liveOwnedCount} ticket(s).`
+          );
+        }
+      }
+
       // 1. Upload payment screenshot to Supabase Storage (if provided)
       let screenshotPath = '';
       if (screenshotFile) {
@@ -917,6 +1012,7 @@ window.BookingApp = (() => {
       config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
+      await refreshAccountTicketCount(currentUser);
     } catch (err) {
       toast(err.message || 'Submission failed.');
     } finally {

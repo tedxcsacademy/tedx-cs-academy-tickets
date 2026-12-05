@@ -232,8 +232,8 @@ app.post('/api/bookings', uploadScreenshot.single('screenshot'), (req, res) => {
     if (!tierId) {
       return res.status(400).json({ error: 'Please select a ticket tier.' });
     }
-    if (attendees.length === 0 || attendees.length > 10) {
-      return res.status(400).json({ error: 'Please provide between 1 and 10 attendees.' });
+    if (attendees.length === 0 || attendees.length > 5) {
+      return res.status(400).json({ error: 'You can book between 1 and 5 tickets per person.' });
     }
     if (!utrNumber || utrNumber.length < 4) {
       return res.status(400).json({ error: 'Please enter a valid UTR / Transaction Reference ID.' });
