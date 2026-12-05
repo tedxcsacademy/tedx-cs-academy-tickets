@@ -351,9 +351,8 @@ values
       "description": "Early Bird access open Dec 6 – Dec 12, 2026. Save ₹200 off the regular ₹1,399 pass.",
       "perks": [
         "Full-day access to all TEDx talks & live performances",
-        "Official TEDx CS Academy delegate kit & badge",
-        "Morning refreshments, lunch & evening high tea",
-        "Digital Certificate of Participation"
+        "Scannable barcode E-Ticket & gate entry",
+        "Refreshments & lunch included"
       ],
       "active": true
     },
@@ -371,9 +370,8 @@ values
       "description": "Regular admission pass open Dec 13 – Dec 17, 2026 at CS Hall.",
       "perks": [
         "Full-day access to all TEDx talks & live performances",
-        "Official TEDx CS Academy delegate kit & badge",
-        "Morning refreshments, lunch & evening high tea",
-        "Digital Certificate of Participation"
+        "Scannable barcode E-Ticket & gate entry",
+        "Refreshments & lunch included"
       ],
       "active": true
     }

@@ -486,7 +486,7 @@ window.BookingApp = (() => {
 
           <div class="form-grid-3">
             <div class="field">
-              <label>Full Name (as on E-Ticket &amp; Cert) <span class="req">*</span></label>
+              <label>Full Name (as on E-Ticket) <span class="req">*</span></label>
               <input class="input" data-idx="${idx}" data-field="fullName" value="${escapeHtml(att.fullName)}" placeholder="e.g. Ananya Krishnan" />
             </div>
 
