@@ -17,30 +17,23 @@
         <a href="/" class="nav-link">Booking Site</a>
         <a href="/ticket.html" class="nav-link">E-Ticket Lookup</a>
         <a href="/admin.html" class="nav-link active">Admin Portal</a>
-        <button type="button" id="logout-btn" class="btn btn-ghost btn-sm" style="display:none;" onclick="window.AdminApp.logout()">Log Out</button>
+        <span id="nav-user-slot"></span>
       </nav>
     </div>
   </header>
 
   <main class="container" style="padding-top:34px;padding-bottom:64px;">
-    <!-- LOGIN CARD -->
-    <div id="login-view" style="max-width:440px;margin:60px auto;">
-      <div class="bank-card">
-        <span class="tier-badge">ORGANIZER ACCESS</span>
+    <!-- GOOGLE ADMIN LOGIN CARD -->
+    <div id="login-view" style="max-width:540px;margin:48px auto;">
+      <div class="google-auth-gate">
+        <div class="google-auth-gate-logo" id="admin-gate-lockup"></div>
+        <span class="tier-badge" style="margin:0 auto 12px;">RESTRICTED ORGANIZER ACCESS</span>
         <h1 style="margin:0 0 8px;font-size:1.55rem;font-weight:900;">Admin &amp; Database Portal</h1>
-        <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary);">
-          Verify bank/UPI payments, manage attendee database, configure your Bank QR code, and scan E-Tickets at the auditorium gate.
+        <p style="margin:0 0 22px;font-size:0.88rem;color:var(--text-secondary);max-width:420px;">
+          Sign in with Google using <strong style="color:#fff;">tedxcsacademy@gmail.com</strong> to verify payments, access the Supabase database, configure Outroom &amp; Bank QR, and scan gate tickets.
         </p>
-        <form id="admin-login-form">
-          <div class="field" style="margin-bottom:16px;">
-            <label for="admin-passcode">Organizer Passcode</label>
-            <input id="admin-passcode" type="password" class="input" placeholder="Enter admin passcode" required />
-          </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">Unlock Admin Dashboard</button>
-        </form>
-        <p style="margin:14px 0 0;font-size:0.78rem;color:var(--text-muted);">
-          Default initial passcode: <code style="font-family:var(--font-mono);color:#fff;">tedxcsa2026</code> (change in Settings tab).
-        </p>
+        <div id="admin-google-btn-wrap"></div>
+        <div id="admin-denied-box" style="display:none;margin-top:20px;padding:16px;border-radius:14px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.86rem;width:100%;"></div>
       </div>
     </div>
 
@@ -55,7 +48,6 @@
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.refresh()">↻ Refresh Data</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('csv')">⬇ Export CSV</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('json')">⬇ Export JSON</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.downloadExport('sqlite')">⬇ SQLite .db</button>
         </div>
       </div>
 
@@ -301,9 +293,29 @@
                   Require manual Admin verification before E-Ticket flips to VERIFIED (Recommended)
                 </label>
               </div>
-              <div class="field col-span-full">
-                <label>Change Admin Passcode (Leave blank to keep current)</label>
-                <input id="cfg-new-passcode" type="password" class="input" placeholder="New passcode (min 4 chars)" />
+            </div>
+
+            <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border-subtle);">
+              <span class="tier-badge" style="margin:0 0 10px;">OUTROOM.IN INTEGRATION</span>
+              <h3 style="margin:0 0 8px;font-size:1.05rem;font-weight:800;">Outroom Auto-Verified Checkout</h3>
+              <p style="margin:0 0 12px;font-size:0.82rem;color:var(--text-secondary);">
+                Connect your <a href="https://outroom.in" target="_blank" rel="noopener" style="color:#ff5d77;text-decoration:underline;">outroom.in</a> event page (Cashfree UPI/Cards) and paste the Webhook URL below into Outroom so paid orders verify automatically.
+              </p>
+              <div class="form-grid">
+                <div class="field col-span-full">
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" id="cfg-outroom-enabled" />
+                    Enable Outroom instant checkout option on Step 3 (Payment)
+                  </label>
+                </div>
+                <div class="field col-span-full">
+                  <label>Outroom Event URL</label>
+                  <input id="cfg-outroom-url" class="input" placeholder="https://outroom.in/e/tedx-cs-academy" />
+                </div>
+                <div class="field col-span-full">
+                  <label>Webhook Endpoint (Paste into Outroom → Integrations → Webhooks)</label>
+                  <input id="cfg-outroom-webhook" class="input" readonly style="font-family:var(--font-mono);color:#34d399;" />
+                </div>
               </div>
             </div>
           </div>
@@ -361,7 +373,9 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/js/brand.js"></script>
+  <script src="/js/supabase-client.js"></script>
   <script src="/js/admin.js"></script>
 </body>
 </html>

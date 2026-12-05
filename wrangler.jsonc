@@ -1,8 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tedx-cs-academy-tickets",
+  "name": "tedx-cs-academy",
   "main": "src/worker.mjs",
   "compatibility_date": "2026-01-01",
+  "workers_dev": true,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
@@ -10,7 +11,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "tedx-cs-academy-db",
+      "database_name": "asdasd",
       "database_id": "56d5042f-b7a2-4db8-a6b4-47784079972c"
     }
   ]

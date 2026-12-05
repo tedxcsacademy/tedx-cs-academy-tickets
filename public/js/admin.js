@@ -1,23 +1,18 @@
 window.AdminApp = (() => {
   const { escapeHtml, formatINR, renderLockup, statusBadge, toast, formatDateDisplay } = window.TEDxBrand;
+  const SB = window.TEDxSupabase;
 
-  const TOKEN_KEY = 'tedx_csa_admin_token';
-  let token = localStorage.getItem(TOKEN_KEY) || '';
+  let currentUser = null;
   let dashboardData = null;
   let bookingFilter = 'PENDING_VERIFICATION';
   let cameraStream = null;
   let cameraScanTimer = null;
 
   async function init() {
-    try {
-      const res = await fetch('/api/config');
-      const cfg = await res.json();
-      document.getElementById('nav-brand').innerHTML = renderLockup(cfg.event);
-    } catch {
-      document.getElementById('nav-brand').innerHTML = renderLockup({});
-    }
+    document.getElementById('nav-brand').innerHTML = renderLockup({});
+    document.getElementById('admin-gate-lockup').innerHTML = renderLockup({});
+    document.getElementById('admin-google-btn-wrap').innerHTML = SB.renderGoogleButton('Sign in with Google', 'admin-google-btn');
 
-    document.getElementById('admin-login-form').addEventListener('submit', handleLogin);
     document.getElementById('booking-search').addEventListener('input', renderBookingsTable);
     document.getElementById('db-search').addEventListener('input', renderTicketsTable);
     document.getElementById('db-filter-status').addEventListener('change', renderTicketsTable);
@@ -28,59 +23,158 @@ window.AdminApp = (() => {
     });
     document.getElementById('cfg-qr-file').addEventListener('change', uploadCustomQr);
 
-    if (token) {
-      await loadDashboard();
-    }
+    const session = await SB.getSession();
+    await handleAuth(session?.user || null);
+
+    SB.client.auth.onAuthStateChange(async (_event, nextSession) => {
+      await handleAuth(nextSession?.user || null);
+    });
   }
 
-  async function handleLogin(e) {
-    e.preventDefault();
-    const passcode = document.getElementById('admin-passcode').value;
-    try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Login failed.');
-      token = data.token;
-      localStorage.setItem(TOKEN_KEY, token);
-      document.getElementById('admin-passcode').value = '';
-      await loadDashboard();
-      toast('Admin portal unlocked.', 'success');
-    } catch (err) {
-      toast(err.message || 'Invalid passcode.');
+  async function handleAuth(user) {
+    currentUser = user;
+    SB.renderNavUserChip(user, 'nav-user-slot');
+
+    const loginView = document.getElementById('login-view');
+    const dashView = document.getElementById('dashboard-view');
+    const deniedBox = document.getElementById('admin-denied-box');
+
+    if (!user) {
+      loginView.style.display = 'block';
+      dashView.style.display = 'none';
+      deniedBox.style.display = 'none';
+      return;
     }
+
+    if (!SB.isAdminUser(user)) {
+      loginView.style.display = 'block';
+      dashView.style.display = 'none';
+      deniedBox.style.display = 'block';
+      deniedBox.innerHTML = `
+        <strong>Access Denied:</strong> You are signed in as <code style="font-family:var(--font-mono);color:#fff;">${escapeHtml(user.email)}</code>.<br/>
+        Only <strong>${escapeHtml(SB.ADMIN_EMAIL)}</strong> has Admin access.
+        <div style="margin-top:12px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.TEDxSupabase.signOut()">Sign out &amp; Switch Google Account</button>
+        </div>
+      `;
+      return;
+    }
+
+    deniedBox.style.display = 'none';
+    loginView.style.display = 'none';
+    dashView.style.display = 'block';
+    await loadDashboard();
   }
 
   function logout() {
-    token = '';
-    localStorage.removeItem(TOKEN_KEY);
     stopCameraScanner();
-    document.getElementById('dashboard-view').style.display = 'none';
-    document.getElementById('login-view').style.display = 'block';
-    document.getElementById('logout-btn').style.display = 'none';
-  }
-
-  async function apiFetch(url, options = {}) {
-    const headers = { ...(options.headers || {}), Authorization: `Bearer ${token}` };
-    const res = await fetch(url, { ...options, headers });
-    if (res.status === 401) {
-      logout();
-      throw new Error('Session expired. Please log in again.');
-    }
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Request failed.');
-    return data;
+    SB.signOut();
   }
 
   async function loadDashboard() {
+    if (!currentUser || !SB.isAdminUser(currentUser)) return;
     try {
-      dashboardData = await apiFetch('/api/admin/dashboard');
-      document.getElementById('login-view').style.display = 'none';
-      document.getElementById('dashboard-view').style.display = 'block';
-      document.getElementById('logout-btn').style.display = 'inline-flex';
+      const [
+        { data: bookings, error: bkErr },
+        { data: ticketsRaw, error: tkErr },
+        { data: auditLogs },
+        { data: settingsRows, error: stErr }
+      ] = await Promise.all([
+        SB.client.from('bookings').select('*').order('id', { ascending: false }),
+        SB.client
+          .from('tickets')
+          .select('*, bookings(utr_number, payment_method, screenshot_path, total_amount, rejection_reason, verified_at)')
+          .order('id', { ascending: false }),
+        SB.client.from('audit_logs').select('*').order('id', { ascending: false }).limit(50),
+        SB.client.from('settings').select('key, value')
+      ]);
+
+      if (bkErr || tkErr || stErr) {
+        const msg = (bkErr || tkErr || stErr).message;
+        throw new Error(`Supabase error: ${msg}. Make sure you ran supabase/schema.sql in your Supabase SQL Editor.`);
+      }
+
+      const tickets = (ticketsRaw || []).map((t) => {
+        const b = Array.isArray(t.bookings) ? t.bookings[0] : t.bookings || {};
+        return {
+          ...t,
+          utr_number: b.utr_number || '',
+          payment_method: b.payment_method || '',
+          screenshot_path: b.screenshot_path || '',
+          total_amount: b.total_amount || 0,
+          rejection_reason: b.rejection_reason || '',
+          verified_at: b.verified_at || null
+        };
+      });
+
+      const cfgMap = {};
+      for (const r of settingsRows || []) cfgMap[r.key] = r.value;
+      const event = cfgMap.event || {};
+      const bank = cfgMap.bank || {};
+      const tiers = cfgMap.tiers || [];
+      const outroom = cfgMap.outroom || { enabled: false, eventUrl: '' };
+
+      let verifiedRevenue = 0;
+      let pendingRevenue = 0;
+      let pendingBookings = 0;
+      let verifiedBookings = 0;
+      let rejectedBookings = 0;
+
+      for (const b of bookings || []) {
+        if (b.status === 'VERIFIED') {
+          verifiedRevenue += Number(b.total_amount || 0);
+          verifiedBookings++;
+        } else if (b.status === 'PENDING_VERIFICATION') {
+          pendingRevenue += Number(b.total_amount || 0);
+          pendingBookings++;
+        } else if (b.status === 'REJECTED') {
+          rejectedBookings++;
+        }
+      }
+
+      let verifiedTickets = 0;
+      let pendingTickets = 0;
+      let checkedInCount = 0;
+      const categoryBreakdown = {};
+      const dietaryBreakdown = {};
+
+      for (const t of tickets) {
+        if (t.status === 'VERIFIED') verifiedTickets++;
+        if (t.status === 'PENDING_VERIFICATION') pendingTickets++;
+        if (t.checked_in) checkedInCount++;
+        if (t.status !== 'REJECTED') {
+          categoryBreakdown[t.category] = (categoryBreakdown[t.category] || 0) + 1;
+          dietaryBreakdown[t.dietary] = (dietaryBreakdown[t.dietary] || 0) + 1;
+        }
+      }
+
+      dashboardData = {
+        analytics: {
+          verifiedRevenue,
+          pendingRevenue,
+          pendingBookings,
+          verifiedBookings,
+          rejectedBookings,
+          totalTickets: verifiedTickets + pendingTickets,
+          verifiedTickets,
+          pendingTickets,
+          checkedInCount,
+          totalCapacity: Number(event.totalCapacity || 100),
+          categoryBreakdown,
+          dietaryBreakdown
+        },
+        bookings: bookings || [],
+        tickets,
+        auditLogs: auditLogs || [],
+        config: {
+          event,
+          bank: { ...bank, customQrUrl: bank.customQrPath || '' },
+          tiers,
+          outroom
+        }
+      };
+
+      document.getElementById('nav-brand').innerHTML = renderLockup(event);
       renderAll();
     } catch (err) {
       toast(err.message);
@@ -172,12 +266,12 @@ window.AdminApp = (() => {
           b.status === 'PENDING_VERIFICATION'
             ? `
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-success btn-sm" onclick="window.AdminApp.verifyBooking(${b.id})">✓ Verify</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.rejectBooking(${b.id})">✕ Reject</button>
+                <button type="button" class="btn btn-success btn-sm" onclick="window.AdminApp.verifyBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">✓ Verify</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.rejectBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">✕ Reject</button>
               </div>`
             : `
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${b.status === 'REJECTED' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.verifyBooking(${b.id})">Approve</button>` : ''}
+                ${b.status === 'REJECTED' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.verifyBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">Approve</button>` : ''}
                 <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.deleteBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">Delete</button>
               </div>`;
 
@@ -185,7 +279,7 @@ window.AdminApp = (() => {
         <tr>
           <td>
             <div style="font-family:var(--font-mono);font-weight:800;">${escapeHtml(b.booking_ref)}</div>
-            <div style="font-size:0.74rem;color:var(--text-muted);">${new Date(b.created_at + 'Z').toLocaleString('en-IN')}</div>
+            <div style="font-size:0.74rem;color:var(--text-muted);">${new Date(b.created_at).toLocaleString('en-IN')}</div>
           </td>
           <td>
             <div style="font-weight:700;">${escapeHtml(b.primary_name)}</div>
@@ -312,9 +406,29 @@ window.AdminApp = (() => {
     document.getElementById('admin-modal').classList.remove('open');
   }
 
-  async function verifyBooking(id) {
+  async function verifyBooking(id, ref) {
     try {
-      await apiFetch(`/api/admin/bookings/${id}/verify`, { method: 'POST' });
+      const now = new Date().toISOString();
+      const { error: e1 } = await SB.client
+        .from('bookings')
+        .update({ status: 'VERIFIED', rejection_reason: null, verified_by: currentUser.email, verified_at: now })
+        .eq('id', id);
+      if (e1) throw e1;
+
+      const { error: e2 } = await SB.client
+        .from('tickets')
+        .update({ status: 'VERIFIED' })
+        .eq('booking_id', id);
+      if (e2) throw e2;
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'BOOKING_VERIFIED',
+        actor: currentUser.email,
+        target_id: ref || String(id),
+        details: { verified_at: now }
+      });
+
       toast('Payment verified! E-Tickets are now active.', 'success');
       await loadDashboard();
     } catch (err) {
@@ -322,15 +436,31 @@ window.AdminApp = (() => {
     }
   }
 
-  async function rejectBooking(id) {
+  async function rejectBooking(id, ref) {
     const reason = window.prompt('Reason for rejecting payment (shown to user):', 'UTR not found in bank statement. Please verify and contact desk.');
     if (reason === null) return;
     try {
-      await apiFetch(`/api/admin/bookings/${id}/reject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason })
+      const now = new Date().toISOString();
+      const { error: e1 } = await SB.client
+        .from('bookings')
+        .update({ status: 'REJECTED', rejection_reason: reason, verified_by: currentUser.email, verified_at: now })
+        .eq('id', id);
+      if (e1) throw e1;
+
+      const { error: e2 } = await SB.client
+        .from('tickets')
+        .update({ status: 'REJECTED', checked_in: false, checked_in_at: null })
+        .eq('booking_id', id);
+      if (e2) throw e2;
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'BOOKING_REJECTED',
+        actor: currentUser.email,
+        target_id: ref || String(id),
+        details: { reason }
       });
+
       toast('Booking rejected.');
       await loadDashboard();
     } catch (err) {
@@ -341,7 +471,14 @@ window.AdminApp = (() => {
   async function deleteBooking(id, ref) {
     if (!window.confirm(`Permanently delete booking ${ref} and all its tickets?`)) return;
     try {
-      await apiFetch(`/api/admin/bookings/${id}`, { method: 'DELETE' });
+      const { error } = await SB.client.from('bookings').delete().eq('id', id);
+      if (error) throw error;
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'BOOKING_DELETED',
+        actor: currentUser.email,
+        target_id: ref
+      });
       toast(`Deleted ${ref}.`);
       await loadDashboard();
     } catch (err) {
@@ -351,11 +488,20 @@ window.AdminApp = (() => {
 
   async function toggleCheckIn(ticketId, checkedIn) {
     try {
-      await apiFetch(`/api/admin/tickets/${encodeURIComponent(ticketId)}/checkin`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ checkedIn })
+      const now = checkedIn ? new Date().toISOString() : null;
+      const { error } = await SB.client
+        .from('tickets')
+        .update({ checked_in: checkedIn, checked_in_at: now })
+        .eq('ticket_id', ticketId);
+      if (error) throw error;
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: checkedIn ? 'GATE_CHECKIN' : 'GATE_CHECKIN_UNDO',
+        actor: currentUser.email,
+        target_id: ticketId
       });
+
       toast(checkedIn ? `${ticketId} checked in!` : `Check-in undone for ${ticketId}.`, 'success');
       await loadDashboard();
     } catch (err) {
@@ -363,7 +509,6 @@ window.AdminApp = (() => {
     }
   }
 
-  // Gate Scanner & WebAudio Chimes
   function playTone(type) {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -384,7 +529,7 @@ window.AdminApp = (() => {
       osc.start();
       osc.stop(ctx.currentTime + 0.28);
     } catch {
-      // AudioContext unavailable
+      // ignore
     }
   }
 
@@ -394,63 +539,91 @@ window.AdminApp = (() => {
     const body = document.getElementById('gate-result-body');
 
     try {
-      const res = await fetch('/api/admin/verify-scan', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ code, autoCheckIn })
-      });
-      const data = await res.json();
-      const t = data.ticket;
+      let ticketIdQuery = code;
+      let providedSig = null;
 
-      if (!t) {
+      if (code.startsWith('TEDXCSA|')) {
+        const parts = code.split('|');
+        ticketIdQuery = parts[1] || '';
+        providedSig = parts[2] || null;
+      } else if (code.includes('id=')) {
+        try {
+          const u = new URL(code.startsWith('http') ? code : `https://tedx.local/${code}`);
+          ticketIdQuery = u.searchParams.get('id') || code;
+        } catch {
+          // ignore
+        }
+      }
+
+      const norm = ticketIdQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const { data: row } = await SB.client
+        .from('tickets')
+        .select('*')
+        .or(`ticket_id.ilike.${ticketIdQuery},barcode_payload.ilike.${norm}`)
+        .maybeSingle();
+
+      if (!row) {
         playTone('err');
-        body.innerHTML = `<div style="padding:18px;border-radius:14px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-weight:700;">✕ INVALID: ${escapeHtml(data.reason || 'Ticket not found.')}</div>`;
+        body.innerHTML = `<div style="padding:18px;border-radius:14px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-weight:700;">✕ INVALID: Ticket ID not found in Supabase database.</div>`;
         return;
       }
 
-      if (!data.valid) {
+      if (providedSig && providedSig !== row.signature) {
         playTone('err');
-      } else if (t.checked_in && !data.checkInChanged) {
-        playTone('warn');
-      } else {
-        playTone('ok');
+        body.innerHTML = `<div style="padding:18px;border-radius:14px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-weight:700;">✕ INVALID SIGNATURE: Counterfeit or altered QR code!</div>`;
+        return;
       }
 
+      let checkInChanged = false;
+      if (autoCheckIn && row.status === 'VERIFIED' && !row.checked_in) {
+        const now = new Date().toISOString();
+        await SB.client.from('tickets').update({ checked_in: true, checked_in_at: now }).eq('id', row.id);
+        row.checked_in = true;
+        row.checked_in_at = now;
+        checkInChanged = true;
+        await SB.client.from('audit_logs').insert({
+          actor_id: currentUser.id,
+          action: 'GATE_CHECKIN',
+          actor: currentUser.email,
+          target_id: row.ticket_id,
+          details: { name: row.full_name }
+        });
+      }
+
+      const valid = row.status === 'VERIFIED';
+      if (!valid) playTone('err');
+      else if (row.checked_in && !checkInChanged) playTone('warn');
+      else playTone('ok');
+
       body.innerHTML = `
-        <div style="padding:18px;border-radius:14px;background:${data.valid ? 'rgba(16,185,129,0.1)' : 'var(--crimson-bg)'};border:1px solid ${data.valid ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.4)'};margin-bottom:14px;">
+        <div style="padding:18px;border-radius:14px;background:${valid ? 'rgba(16,185,129,0.1)' : 'var(--crimson-bg)'};border:1px solid ${valid ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.4)'};margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <strong style="font-size:1.1rem;">${data.valid ? (data.checkInChanged ? '✓ VALID & CHECKED IN NOW' : t.checked_in ? '⚠ ALREADY CHECKED IN' : '✓ VALID VERIFIED PASS') : `✕ NOT VALID (${escapeHtml(t.status)})`}</strong>
-            ${statusBadge(t.status, Boolean(t.checked_in))}
+            <strong style="font-size:1.1rem;">${valid ? (checkInChanged ? '✓ VALID & CHECKED IN NOW' : row.checked_in ? '⚠ ALREADY CHECKED IN' : '✓ VALID VERIFIED PASS') : `✕ NOT VALID (${escapeHtml(row.status)})`}</strong>
+            ${statusBadge(row.status, Boolean(row.checked_in))}
           </div>
-          ${data.reason ? `<div style="margin-top:6px;color:#fca5a5;">${escapeHtml(data.reason)}</div>` : ''}
         </div>
 
         <div style="display:grid;gap:8px;font-size:0.9rem;">
-          <div><span style="color:var(--text-muted);">Delegate:</span> <strong style="font-size:1.1rem;">${escapeHtml(t.full_name)}</strong></div>
-          <div><span style="color:var(--text-muted);">Ticket ID:</span> <code style="font-family:var(--font-mono);">${escapeHtml(t.ticket_id)}</code></div>
-          <div><span style="color:var(--text-muted);">Category:</span> ${escapeHtml(t.category)} • ${escapeHtml([t.institution, t.grade_or_role, t.roll_or_id].filter(Boolean).join(' • '))}</div>
-          <div><span style="color:var(--text-muted);">Pass &amp; Zone:</span> <strong>${escapeHtml(t.tier_name)}</strong> — <span style="color:#ff5d77;">${escapeHtml(t.seat_zone)}</span></div>
-          <div><span style="color:var(--text-muted);">DOB / Dietary:</span> ${formatDateDisplay(t.dob)} (${t.age} yrs) • ${escapeHtml(t.dietary)}</div>
-          ${t.checked_in_at ? `<div><span style="color:var(--text-muted);">Checked In At:</span> ${new Date(t.checked_in_at).toLocaleString('en-IN')}</div>` : ''}
+          <div><span style="color:var(--text-muted);">Delegate:</span> <strong style="font-size:1.1rem;">${escapeHtml(row.full_name)}</strong></div>
+          <div><span style="color:var(--text-muted);">Ticket ID:</span> <code style="font-family:var(--font-mono);">${escapeHtml(row.ticket_id)}</code></div>
+          <div><span style="color:var(--text-muted);">Category:</span> ${escapeHtml(row.category)} • ${escapeHtml([row.institution, row.grade_or_role, row.roll_or_id].filter(Boolean).join(' • '))}</div>
+          <div><span style="color:var(--text-muted);">Pass &amp; Zone:</span> <strong>${escapeHtml(row.tier_name)}</strong> — <span style="color:#ff5d77;">${escapeHtml(row.seat_zone)}</span></div>
+          <div><span style="color:var(--text-muted);">DOB / Dietary:</span> ${formatDateDisplay(row.dob)} (${row.age} yrs) • ${escapeHtml(row.dietary)}</div>
+          ${row.checked_in_at ? `<div><span style="color:var(--text-muted);">Checked In At:</span> ${new Date(row.checked_in_at).toLocaleString('en-IN')}</div>` : ''}
         </div>
 
         ${
-          t.status === 'VERIFIED'
+          valid
             ? `<div style="margin-top:16px;">
-                 <button type="button" class="btn btn-sm ${t.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(t.ticket_id)}', ${!t.checked_in}).then(() => window.AdminApp.verifyGateScan('${escapeHtml(t.ticket_id)}'))">
-                   ${t.checked_in ? 'Undo Check-In' : 'Confirm Gate Check-In'}
+                 <button type="button" class="btn btn-sm ${row.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(row.ticket_id)}', ${!row.checked_in}).then(() => window.AdminApp.verifyGateScan('${escapeHtml(row.ticket_id)}'))">
+                   ${row.checked_in ? 'Undo Check-In' : 'Confirm Gate Check-In'}
                  </button>
                </div>`
             : ''
         }
       `;
 
-      if (data.checkInChanged) {
-        await loadDashboard();
-      }
+      if (checkInChanged) await loadDashboard();
       document.getElementById('gate-code-input').value = '';
     } catch (err) {
       playTone('err');
@@ -490,7 +663,7 @@ window.AdminApp = (() => {
             }
           }
         } catch {
-          // ignore frame error
+          // ignore
         }
       }, 350);
     } catch (err) {
@@ -518,9 +691,8 @@ window.AdminApp = (() => {
     if (stopBtn) stopBtn.style.display = 'none';
   }
 
-  // Settings
   function renderSettings() {
-    const { event, bank, tiers } = dashboardData.config;
+    const { event, bank, tiers, outroom } = dashboardData.config;
 
     document.getElementById('cfg-bank-accname').value = bank.accountName || '';
     document.getElementById('cfg-bank-name').value = bank.bankName || '';
@@ -534,7 +706,7 @@ window.AdminApp = (() => {
     const qrEmpty = document.getElementById('cfg-qr-empty');
     const qrClear = document.getElementById('cfg-qr-clear');
     if (bank.customQrUrl) {
-      qrPrev.src = bank.customQrUrl + '?t=' + Date.now();
+      qrPrev.src = bank.customQrUrl;
       qrPrev.style.display = 'block';
       qrEmpty.style.display = 'none';
       qrClear.style.display = 'inline-flex';
@@ -553,8 +725,12 @@ window.AdminApp = (() => {
     document.getElementById('cfg-ev-venue').value = event.venueName || '';
     document.getElementById('cfg-ev-addr').value = event.venueAddress || '';
     document.getElementById('cfg-ev-email').value = event.contactEmail || '';
-    document.getElementById('cfg-ev-capacity').value = event.totalCapacity || 300;
+    document.getElementById('cfg-ev-capacity').value = event.totalCapacity || 100;
     document.getElementById('cfg-ev-manual').checked = event.requireManualVerification !== false;
+
+    document.getElementById('cfg-outroom-enabled').checked = Boolean(outroom?.enabled);
+    document.getElementById('cfg-outroom-url').value = outroom?.eventUrl || '';
+    document.getElementById('cfg-outroom-webhook').value = `${window.location.origin}/api/webhooks/outroom`;
 
     document.getElementById('cfg-tiers-list').innerHTML = (tiers || [])
       .map(
@@ -596,17 +772,24 @@ window.AdminApp = (() => {
   async function uploadCustomQr(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const fd = new FormData();
-    fd.append('qrImage', file);
     try {
-      const res = await fetch('/api/admin/payment-qr', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed.');
-      toast('Custom Bank QR code uploaded!', 'success');
+      const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+      const objectPath = `bank-qr/qr_${Date.now()}.${ext}`;
+      const { error: upErr } = await SB.client.storage
+        .from(SB.STORAGE_BUCKET)
+        .upload(objectPath, file, { upsert: true, contentType: file.type });
+      if (upErr) throw upErr;
+
+      const { data: pub } = SB.client.storage.from(SB.STORAGE_BUCKET).getPublicUrl(objectPath);
+      const nextBank = { ...(dashboardData.config.bank || {}), customQrPath: pub.publicUrl };
+      delete nextBank.customQrUrl;
+
+      const { error: stErr } = await SB.client
+        .from('settings')
+        .upsert({ key: 'bank', value: nextBank, updated_at: new Date().toISOString() });
+      if (stErr) throw stErr;
+
+      toast('Custom Bank QR code uploaded to Supabase Storage!', 'success');
       await loadDashboard();
     } catch (err) {
       toast(err.message);
@@ -615,7 +798,9 @@ window.AdminApp = (() => {
 
   async function clearCustomQr() {
     try {
-      await apiFetch('/api/admin/payment-qr', { method: 'DELETE' });
+      const nextBank = { ...(dashboardData.config.bank || {}), customQrPath: '' };
+      delete nextBank.customQrUrl;
+      await SB.client.from('settings').upsert({ key: 'bank', value: nextBank, updated_at: new Date().toISOString() });
       toast('Removed custom QR (reverted to auto-generated UPI QR).');
       await loadDashboard();
     } catch (err) {
@@ -636,43 +821,57 @@ window.AdminApp = (() => {
       return base;
     });
 
-    const payload = {
-      bank: {
-        accountName: document.getElementById('cfg-bank-accname').value.trim(),
-        bankName: document.getElementById('cfg-bank-name').value.trim(),
-        branch: document.getElementById('cfg-bank-branch').value.trim(),
-        accountNumber: document.getElementById('cfg-bank-accnum').value.trim(),
-        ifsc: document.getElementById('cfg-bank-ifsc').value.trim(),
-        upiId: document.getElementById('cfg-bank-upi').value.trim(),
-        instructions: document.getElementById('cfg-bank-instructions').value.trim()
-      },
-      event: {
-        themeTitle: document.getElementById('cfg-ev-theme').value.trim(),
-        themeSubtitle: document.getElementById('cfg-ev-subtitle').value.trim(),
-        dateDisplay: document.getElementById('cfg-ev-datedisp').value.trim(),
-        dateISO: document.getElementById('cfg-ev-dateiso').value,
-        timeDisplay: document.getElementById('cfg-ev-time').value.trim(),
-        gatesOpen: document.getElementById('cfg-ev-gates').value.trim(),
-        venueName: document.getElementById('cfg-ev-venue').value.trim(),
-        venueAddress: document.getElementById('cfg-ev-addr').value.trim(),
-        contactEmail: document.getElementById('cfg-ev-email').value.trim(),
-        totalCapacity: Number(document.getElementById('cfg-ev-capacity').value) || 300,
-        requireManualVerification: document.getElementById('cfg-ev-manual').checked
-      },
-      tiers: updatedTiers
+    const bankPayload = {
+      ...(dashboardData.config.bank || {}),
+      accountName: document.getElementById('cfg-bank-accname').value.trim(),
+      bankName: document.getElementById('cfg-bank-name').value.trim(),
+      branch: document.getElementById('cfg-bank-branch').value.trim(),
+      accountNumber: document.getElementById('cfg-bank-accnum').value.trim(),
+      ifsc: document.getElementById('cfg-bank-ifsc').value.trim(),
+      upiId: document.getElementById('cfg-bank-upi').value.trim(),
+      instructions: document.getElementById('cfg-bank-instructions').value.trim()
+    };
+    delete bankPayload.customQrUrl;
+
+    const eventPayload = {
+      ...(dashboardData.config.event || {}),
+      themeTitle: document.getElementById('cfg-ev-theme').value.trim(),
+      themeSubtitle: document.getElementById('cfg-ev-subtitle').value.trim(),
+      dateDisplay: document.getElementById('cfg-ev-datedisp').value.trim(),
+      dateISO: document.getElementById('cfg-ev-dateiso').value,
+      timeDisplay: document.getElementById('cfg-ev-time').value.trim(),
+      gatesOpen: document.getElementById('cfg-ev-gates').value.trim(),
+      venueName: document.getElementById('cfg-ev-venue').value.trim(),
+      venueAddress: document.getElementById('cfg-ev-addr').value.trim(),
+      contactEmail: document.getElementById('cfg-ev-email').value.trim(),
+      totalCapacity: Number(document.getElementById('cfg-ev-capacity').value) || 100,
+      requireManualVerification: document.getElementById('cfg-ev-manual').checked
     };
 
-    const newPass = document.getElementById('cfg-new-passcode').value.trim();
-    if (newPass) payload.newPasscode = newPass;
+    const outroomPayload = {
+      enabled: document.getElementById('cfg-outroom-enabled').checked,
+      eventUrl: document.getElementById('cfg-outroom-url').value.trim(),
+      autoVerifyWebhook: true
+    };
 
     try {
-      await apiFetch('/api/admin/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+      const now = new Date().toISOString();
+      const { error } = await SB.client.from('settings').upsert([
+        { key: 'bank', value: bankPayload, updated_at: now },
+        { key: 'event', value: eventPayload, updated_at: now },
+        { key: 'tiers', value: updatedTiers, updated_at: now },
+        { key: 'outroom', value: outroomPayload, updated_at: now }
+      ]);
+      if (error) throw error;
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'SETTINGS_UPDATED',
+        actor: currentUser.email,
+        target_id: 'system'
       });
-      document.getElementById('cfg-new-passcode').value = '';
-      toast('All bank, QR & event settings saved to SQLite!', 'success');
+
+      toast('All Bank, Outroom, Event & Tier settings saved to Supabase!', 'success');
       await loadDashboard();
     } catch (err) {
       toast(err.message);
@@ -705,18 +904,50 @@ window.AdminApp = (() => {
       .map(
         (l) => `
       <tr>
-        <td style="white-space:nowrap;font-size:0.78rem;color:var(--text-muted);">${new Date(l.created_at + 'Z').toLocaleString('en-IN')}</td>
+        <td style="white-space:nowrap;font-size:0.78rem;color:var(--text-muted);">${new Date(l.created_at).toLocaleString('en-IN')}</td>
         <td><strong style="font-family:var(--font-mono);font-size:0.8rem;">${escapeHtml(l.action)}</strong></td>
         <td>${escapeHtml(l.actor)}</td>
         <td style="font-family:var(--font-mono);font-size:0.8rem;">${escapeHtml(l.target_id || '—')}</td>
-        <td style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(l.details || '')}</td>
+        <td style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(l.details ? JSON.stringify(l.details) : '')}</td>
       </tr>`
       )
       .join('');
   }
 
   function downloadExport(kind) {
-    window.open(`/api/admin/export/${kind}?token=${encodeURIComponent(token)}`, '_blank');
+    if (!dashboardData) return;
+    const tickets = dashboardData.tickets || [];
+    const bookings = dashboardData.bookings || [];
+
+    if (kind === 'json') {
+      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), bookings, tickets }, null, 2)], {
+        type: 'application/json'
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'tedx-cs-academy-supabase-export.json';
+      a.click();
+      return;
+    }
+
+    const headers = [
+      'ticket_id', 'booking_ref', 'status', 'checked_in', 'checked_in_at',
+      'tier_name', 'seat_zone', 'full_name', 'dob', 'age', 'gender',
+      'email', 'phone', 'category', 'institution', 'campus',
+      'grade_or_role', 'roll_or_id', 'city', 'dietary', 'tshirt_size',
+      'emergency_name', 'emergency_phone', 'referral_source',
+      'payment_method', 'utr_number', 'total_amount', 'verified_at', 'created_at'
+    ];
+    const esc = (v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = [headers.join(','), ...tickets.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tedx-cs-academy-attendees.csv';
+    a.click();
   }
 
   document.addEventListener('DOMContentLoaded', init);

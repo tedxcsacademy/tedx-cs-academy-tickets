@@ -1,57 +1,92 @@
 window.TicketApp = (() => {
   const { escapeHtml, renderLockup, statusBadge, toast, copyText, formatDateDisplay } = window.TEDxBrand;
+  const SB = window.TEDxSupabase;
 
   let currentData = null;
+  let currentUser = null;
+  let eventCfg = {};
   let pollTimer = null;
 
   async function init() {
     try {
-      const cfgRes = await fetch('/api/config');
-      const cfg = await cfgRes.json();
-      document.getElementById('nav-brand').innerHTML = renderLockup(cfg.event);
+      const { data: evRow } = await SB.client.from('settings').select('value').eq('key', 'event').maybeSingle();
+      if (evRow?.value) eventCfg = evRow.value;
+      else {
+        const cfgRes = await fetch('/api/config');
+        const cfg = await cfgRes.json();
+        eventCfg = cfg.event || {};
+      }
     } catch {
-      document.getElementById('nav-brand').innerHTML = renderLockup({});
+      eventCfg = {};
     }
+    document.getElementById('nav-brand').innerHTML = renderLockup(eventCfg);
 
     document.getElementById('lookup-form').addEventListener('submit', (e) => {
       e.preventDefault();
       lookupTickets(document.getElementById('lookup-input').value.trim());
     });
 
+    const session = await SB.getSession();
+    await handleAuth(session?.user || null);
+
+    SB.client.auth.onAuthStateChange(async (_ev, nextSession) => {
+      await handleAuth(nextSession?.user || null);
+    });
+  }
+
+  async function handleAuth(user) {
+    currentUser = user;
+    SB.renderNavUserChip(user, 'nav-user-slot');
+
+    const authBox = document.getElementById('ticket-auth-box');
     const params = new URLSearchParams(window.location.search);
     const idParam = params.get('id');
+
+    if (!user) {
+      authBox.innerHTML = `
+        <div class="google-auth-gate" style="margin:10px auto 0;padding:24px;">
+          <div style="font-size:0.9rem;color:var(--text-secondary);margin-bottom:14px;">
+            Sign in with your Google account to automatically view and print your booked E-Tickets.
+          </div>
+          ${SB.renderGoogleButton('Sign in with Google', 'ticket-google-btn')}
+        </div>
+      `;
+      if (idParam) {
+        document.getElementById('lookup-input').value = idParam;
+      }
+      return;
+    }
+
+    authBox.innerHTML = '';
+
     if (idParam) {
       document.getElementById('lookup-input').value = idParam;
       await loadTicket(idParam);
+      return;
+    }
+
+    // Auto-load user's own tickets from Supabase
+    const { data: myTickets } = await SB.client
+      .from('tickets')
+      .select('*, bookings(utr_number, payment_method, total_amount, quantity, rejection_reason, verified_at)')
+      .order('id', { ascending: false })
+      .limit(20);
+
+    if (myTickets && myTickets.length > 0) {
+      renderResultsList(myTickets, 'Your Google Account Passes');
+      await loadTicket(myTickets[0].ticket_id);
     }
   }
 
-  async function lookupTickets(query) {
-    if (!query || query.length < 3) {
-      toast('Enter at least 3 characters to search.');
-      return;
-    }
+  function renderResultsList(tickets, heading = null) {
     const resultsBox = document.getElementById('lookup-results');
-    resultsBox.innerHTML = '<div style="font-size:0.85rem;color:var(--text-muted);">Searching database...</div>';
+    const headerHtml = heading
+      ? `<div style="font-size:0.78rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">${escapeHtml(heading)}</div>`
+      : '';
 
-    try {
-      const res = await fetch(`/api/tickets/lookup?q=${encodeURIComponent(query)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Search failed.');
-
-      const tickets = data.tickets || [];
-      if (tickets.length === 0) {
-        resultsBox.innerHTML = '<div style="font-size:0.86rem;color:#fca5a5;">No matching tickets found. Double-check your Ticket ID, UTR, Email, or Phone.</div>';
-        return;
-      }
-
-      if (tickets.length === 1) {
-        resultsBox.innerHTML = '';
-        await loadTicket(tickets[0].ticket_id);
-        return;
-      }
-
-      resultsBox.innerHTML = tickets
+    resultsBox.innerHTML =
+      headerHtml +
+      tickets
         .map(
           (t) => `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:var(--bg-obsidian);border:1px solid var(--border-subtle);">
@@ -66,17 +101,115 @@ window.TicketApp = (() => {
           </div>`
         )
         .join('');
+  }
+
+  async function lookupTickets(query) {
+    if (!query || query.length < 3) {
+      toast('Enter at least 3 characters to search.');
+      return;
+    }
+    const resultsBox = document.getElementById('lookup-results');
+    resultsBox.innerHTML = '<div style="font-size:0.85rem;color:var(--text-muted);">Searching Supabase database...</div>';
+
+    try {
+      if (currentUser) {
+        const clean = query.replace(/,/g, '');
+        const norm = clean.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const { data: rows, error } = await SB.client
+          .from('tickets')
+          .select('*, bookings(utr_number, payment_method, total_amount, quantity, rejection_reason, verified_at)')
+          .or(`ticket_id.ilike.%${clean}%,barcode_payload.ilike.%${norm}%,booking_ref.ilike.%${clean}%,email.ilike.%${clean}%,phone.ilike.%${clean}%`)
+          .order('id', { ascending: false })
+          .limit(25);
+
+        if (!error && rows) {
+          if (rows.length === 0) {
+            resultsBox.innerHTML = '<div style="font-size:0.86rem;color:#fca5a5;">No matching tickets found under your account.</div>';
+            return;
+          }
+          if (rows.length === 1) {
+            resultsBox.innerHTML = '';
+            await loadTicket(rows[0].ticket_id);
+            return;
+          }
+          renderResultsList(rows);
+          return;
+        }
+      }
+
+      // Fallback API
+      const res = await fetch(`/api/tickets/lookup?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Search failed.');
+      const tickets = data.tickets || [];
+      if (tickets.length === 0) {
+        resultsBox.innerHTML = '<div style="font-size:0.86rem;color:#fca5a5;">No matching tickets found.</div>';
+        return;
+      }
+      if (tickets.length === 1) {
+        resultsBox.innerHTML = '';
+        await loadTicket(tickets[0].ticket_id);
+        return;
+      }
+      renderResultsList(tickets);
     } catch (err) {
       resultsBox.innerHTML = `<div style="font-size:0.86rem;color:#fca5a5;">${escapeHtml(err.message)}</div>`;
     }
   }
 
+  async function buildQrDataUrl(qrPayload) {
+    try {
+      const res = await fetch(`/api/qr?text=${encodeURIComponent(qrPayload)}`);
+      if (res.ok) {
+        const d = await res.json();
+        if (d.dataUrl) return d.dataUrl;
+      }
+    } catch {
+      // ignore
+    }
+    return '';
+  }
+
   async function loadTicket(ticketId, silent = false) {
     try {
-      const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Ticket not found.');
+      let ticket = null;
+      let qrPayload = '';
+      let qrDataUrl = '';
 
+      if (currentUser) {
+        const norm = ticketId.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const { data: row } = await SB.client
+          .from('tickets')
+          .select('*, bookings(utr_number, payment_method, total_amount, unit_price, quantity, payment_date, rejection_reason, verified_at)')
+          .or(`ticket_id.ilike.${ticketId},barcode_payload.ilike.${norm}`)
+          .maybeSingle();
+
+        if (row) {
+          const bk = Array.isArray(row.bookings) ? row.bookings[0] : row.bookings || {};
+          ticket = {
+            ...row,
+            utr_number: bk.utr_number || '',
+            payment_method: bk.payment_method || '',
+            total_amount: bk.total_amount || 0,
+            rejection_reason: bk.rejection_reason || '',
+            verified_at: bk.verified_at || null
+          };
+          qrPayload = `TEDXCSA|${ticket.ticket_id}|${ticket.signature}`;
+          qrDataUrl = await buildQrDataUrl(qrPayload);
+        }
+      }
+
+      if (!ticket) {
+        const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Ticket not found.');
+        ticket = data.ticket;
+        if (data.event) eventCfg = data.event;
+        qrPayload = data.qrPayload;
+        qrDataUrl = data.qrDataUrl;
+      }
+
+      const data = { ticket, event: eventCfg, qrPayload, qrDataUrl };
       currentData = data;
       renderTicket(data);
 
@@ -129,9 +262,9 @@ window.TicketApp = (() => {
     document.getElementById('tk-booking-utr').textContent = `${t.booking_ref} • UTR ${t.utr_number}`;
     document.getElementById('tk-roll').textContent = t.roll_or_id || '—';
 
-    document.getElementById('tk-event-date').textContent = ev.dateDisplay || 'TBA';
-    document.getElementById('tk-event-time').textContent = `Gates ${ev.gatesOpen || '08:15 AM'} • ${ev.timeDisplay || ''}`;
-    document.getElementById('tk-venue').textContent = ev.venueName || 'CS Academy Auditorium';
+    document.getElementById('tk-event-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
+    document.getElementById('tk-event-time').textContent = `Gates ${ev.gatesOpen || '08:15 AM IST'} • ${ev.timeDisplay || ''}`;
+    document.getElementById('tk-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('tk-venue-addr').textContent = ev.venueAddress || 'Coimbatore';
     document.getElementById('tk-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
 
@@ -147,7 +280,6 @@ window.TicketApp = (() => {
     document.getElementById('tk-sig').textContent = `SIG: ${t.signature}`;
     document.getElementById('tk-qr-img').src = data.qrDataUrl;
 
-    // Render Code128 Barcode
     if (window.JsBarcode) {
       window.JsBarcode('#barcode-svg', t.barcode_payload, {
         format: 'CODE128',
@@ -179,11 +311,9 @@ window.TicketApp = (() => {
     canvas.height = 960;
     const ctx = canvas.getContext('2d');
 
-    // Background obsidian card
     ctx.fillStyle = '#0D0D11';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Top red header gradient
     const grad = ctx.createLinearGradient(0, 0, 1600, 180);
     grad.addColorStop(0, '#0B0B0F');
     grad.addColorStop(0.65, '#1D060B');
@@ -191,11 +321,9 @@ window.TicketApp = (() => {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1600, 170);
 
-    // Red divider bar
     ctx.fillStyle = '#EB0028';
     ctx.fillRect(0, 170, 1600, 6);
 
-    // TEDx Wordmark
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 58px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.fillText(ev.brandMain || 'TED', 64, 108);
@@ -218,7 +346,6 @@ window.TicketApp = (() => {
     ctx.font = '600 19px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.fillText((ev.chapterLine2 || 'Coimbatore').toUpperCase(), 260, 116);
 
-    // Theme + Status badge on top right
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FF657F';
     ctx.font = '800 20px "Plus Jakarta Sans", Arial, sans-serif';
@@ -236,7 +363,6 @@ window.TicketApp = (() => {
     ctx.font = '800 24px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.fillText(statusLabel, 1536, 118);
 
-    // Body details
     ctx.textAlign = 'left';
     ctx.fillStyle = '#767686';
     ctx.font = '700 18px "Plus Jakarta Sans", Arial, sans-serif';
@@ -267,21 +393,19 @@ window.TicketApp = (() => {
     drawField('BOOKING REF & UTR', `${t.booking_ref} • ${t.utr_number}`, 64, 585);
     drawField('ROLL / ID NO.', t.roll_or_id || '—', 500, 585);
 
-    // Right event box
     ctx.fillStyle = '#15151C';
     ctx.fillRect(1020, 225, 516, 405);
     ctx.strokeStyle = 'rgba(255,255,255,0.14)';
     ctx.lineWidth = 2;
     ctx.strokeRect(1020, 225, 516, 405);
 
-    drawField('EVENT DATE', ev.dateDisplay || 'TBA', 1052, 275);
+    drawField('EVENT DATE', ev.dateDisplay || 'Friday, December 18, 2026', 1052, 275);
     drawField('GATES OPEN', `${ev.gatesOpen || '08:15 AM IST'}`, 1052, 365);
-    drawField('VENUE', ev.venueName || 'CS Academy Auditorium', 1052, 455);
+    drawField('VENUE', ev.venueName || 'CS Hall, CS Academy Coimbatore', 1052, 455);
     ctx.fillStyle = '#B4B4C0';
     ctx.font = '500 18px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.fillText(ev.venueAddress || 'Coimbatore', 1052, 518);
 
-    // White lower stub
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 675, 1600, 285);
 
@@ -292,7 +416,6 @@ window.TicketApp = (() => {
     ctx.font = '900 34px "JetBrains Mono", monospace';
     ctx.fillText(t.ticket_id, 64, 770);
 
-    // Draw Barcode SVG onto canvas
     const barcodeSvg = document.getElementById('barcode-svg');
     if (barcodeSvg) {
       const svgXml = new XMLSerializer().serializeToString(barcodeSvg);
@@ -310,7 +433,6 @@ window.TicketApp = (() => {
       });
     }
 
-    // Draw QR image onto canvas
     const qrSrc = currentData.qrDataUrl;
     if (qrSrc) {
       await new Promise((resolve) => {

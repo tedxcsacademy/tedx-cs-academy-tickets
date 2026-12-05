@@ -133,6 +133,21 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, service: 'tedx-cs-academy-tickets', time: new Date().toISOString() });
 });
 
+app.get('/api/qr', async (req, res) => {
+  try {
+    const text = sanitizeText(req.query.text, 300);
+    if (!text) return res.status(400).json({ error: 'Missing text parameter.' });
+    const dataUrl = await QRCode.toDataURL(text, {
+      width: 280,
+      margin: 1,
+      color: { dark: '#080808', light: '#FFFFFF' }
+    });
+    res.json({ dataUrl });
+  } catch {
+    res.status(500).json({ error: 'Failed to generate QR code.' });
+  }
+});
+
 app.get('/api/config', (req, res) => {
   const event = getSetting('event');
   const bank = getSetting('bank');

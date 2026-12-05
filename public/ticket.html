@@ -17,6 +17,7 @@
         <a href="/" class="nav-link">Book Tickets</a>
         <a href="/ticket.html" class="nav-link active">My E-Ticket</a>
         <a href="/admin.html" class="nav-link">Admin &amp; Verifier</a>
+        <span id="nav-user-slot"></span>
       </nav>
     </div>
   </header>
@@ -33,6 +34,7 @@
           <input id="lookup-input" class="input" style="flex:1;min-width:220px;" placeholder="e.g. TEDXCSA-26-A7K9M2 or email@example.com" />
           <button type="submit" class="btn btn-primary">Find E-Ticket</button>
         </form>
+        <div id="ticket-auth-box" style="margin-top:14px;"></div>
         <div id="lookup-results" style="margin-top:14px;display:grid;gap:10px;"></div>
       </div>
     </div>
@@ -149,8 +151,10 @@
     </div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/vendor/JsBarcode.all.min.js"></script>
   <script src="/js/brand.js"></script>
+  <script src="/js/supabase-client.js"></script>
   <script src="/js/ticket.js"></script>
 </body>
 </html>

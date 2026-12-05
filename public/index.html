@@ -18,7 +18,7 @@
         <a href="#book" class="nav-link">Book Tickets</a>
         <a href="/ticket.html" class="nav-link">My E-Ticket</a>
         <a href="/admin.html" class="nav-link">Admin &amp; Verifier</a>
-        <a href="#book" class="nav-link nav-cta">Get Passes</a>
+        <span id="nav-user-slot"></span>
       </nav>
     </div>
   </header>
@@ -132,6 +132,23 @@
       </div>
 
       <div class="booking-shell" id="booking-shell">
+        <!-- GOOGLE SIGN-IN GATE (Shown before user signs in) -->
+        <div id="booking-auth-gate" class="booking-body" style="display:none;">
+          <div class="google-auth-gate">
+            <div class="google-auth-gate-logo" id="gate-brand-lockup"></div>
+            <span class="tier-badge" style="margin:0 auto 12px;">STEP 0 • VERIFY YOUR ACCOUNT</span>
+            <h3 style="margin:0 0 8px;font-size:1.45rem;font-weight:900;">Sign in with Google to Register</h3>
+            <p style="margin:0 0 24px;font-size:0.9rem;color:var(--text-secondary);max-width:400px;">
+              Sign in with your Google account to reserve seats, upload payment proof, and access your E-Ticket barcode anytime.
+            </p>
+            <div id="gate-google-btn-wrap"></div>
+            <p style="margin:16px 0 0;font-size:0.76rem;color:var(--text-muted);">
+              Your verified Google email will be linked to your TEDx E-Ticket.
+            </p>
+          </div>
+        </div>
+
+        <div id="booking-flow-wrap">
         <div class="stepper-bar">
           <div class="step-tab active" data-step="1" onclick="window.BookingApp.goStep(1)">
             <span class="step-num">1</span>
@@ -148,6 +165,7 @@
         </div>
 
         <div class="booking-body">
+          <div id="signed-in-user-banner" class="signed-in-banner" style="display:none;"></div>
           <!-- STEP 1 -->
           <div id="step-panel-1">
             <div class="form-grid" style="align-items:center;">
@@ -220,6 +238,12 @@
                   <span class="tier-badge" style="margin:0;">STEP A • PAY EXACT AMOUNT</span>
                   <span style="font-size:1.5rem;font-weight:900;color:var(--ted-red);" id="pay-amount-display">₹0</span>
                 </div>
+                <div id="outroom-pay-box" style="display:none;margin:14px 0;padding:16px;border-radius:14px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.32);">
+                  <div style="font-size:0.76rem;font-weight:800;letter-spacing:0.08em;color:#34d399;text-transform:uppercase;">INSTANT AUTO-VERIFIED CHECKOUT</div>
+                  <div style="font-weight:800;font-size:1rem;margin:4px 0;">Pay via Outroom (UPI / Cards / Netbanking)</div>
+                  <p style="margin:0 0 12px;font-size:0.82rem;color:var(--text-secondary);">Payments via Outroom are processed by Cashfree and verified automatically when webhook is connected.</p>
+                  <a id="outroom-pay-link" href="#" target="_blank" rel="noopener" class="btn btn-success btn-sm">Pay Now on Outroom →</a>
+                </div>
                 <p style="font-size:0.86rem;color:var(--text-secondary);margin:12px 0;" id="pay-instructions"></p>
 
                 <div style="text-align:center;">
@@ -281,6 +305,7 @@
                     <label for="pay-method">Payment Method <span class="req">*</span></label>
                     <select id="pay-method" class="select">
                       <option value="UPI">UPI (GPay / PhonePe / Paytm / BHIM)</option>
+                      <option value="Outroom (Cashfree UPI/Card)">Outroom (UPI / Card / Netbanking)</option>
                       <option value="NEFT / IMPS">Bank Transfer (NEFT / IMPS / RTGS)</option>
                       <option value="Bank Cash Deposit">Bank Branch Deposit</option>
                       <option value="Campus Desk">CS Academy Organizing Desk</option>
@@ -351,6 +376,7 @@
             </div>
           </div>
         </div>
+        </div><!-- /booking-flow-wrap -->
       </div>
     </div>
   </section>
@@ -369,7 +395,9 @@
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/js/brand.js"></script>
+  <script src="/js/supabase-client.js"></script>
   <script src="/js/booking.js"></script>
 </body>
 </html>

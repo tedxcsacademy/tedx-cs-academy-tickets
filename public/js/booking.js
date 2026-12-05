@@ -1,12 +1,14 @@
 window.BookingApp = (() => {
   const { escapeHtml, formatINR, renderLockup, statusBadge, toast, copyText } = window.TEDxBrand;
+  const SB = window.TEDxSupabase;
 
   let config = null;
+  let currentUser = null;
   let currentStep = 1;
   let selectedTierId = null;
   let quantity = 1;
   let attendeesDraft = [];
-  let qrMode = 'dynamic'; // 'custom' or 'dynamic'
+  let qrMode = 'dynamic';
   let screenshotFile = null;
   let countdownInterval = null;
 
@@ -18,17 +20,113 @@ window.BookingApp = (() => {
     'General Guest / Professional'
   ];
 
+  async function loadConfigFromSupabaseOrApi() {
+    try {
+      const [{ data: rows, error }, { data: countRows }] = await Promise.all([
+        SB.client.from('settings').select('key, value'),
+        SB.client.rpc('get_tier_counts')
+      ]);
+
+      if (error || !rows || rows.length === 0) {
+        throw new Error('Supabase tables not seeded yet; using API fallback');
+      }
+
+      const map = {};
+      for (const r of rows) map[r.key] = r.value;
+      const counts = {};
+      for (const c of countRows || []) counts[c.tier_id] = Number(c.booked_count || 0);
+
+      const event = map.event || {};
+      const bank = map.bank || {};
+      const tiers = map.tiers || [];
+      const outroom = map.outroom || { enabled: false, eventUrl: '' };
+
+      const totalCapacity = Number(event.totalCapacity || 100);
+      const totalBooked = Object.values(counts).reduce((s, n) => s + n, 0);
+      const remainingTotal = Math.max(0, totalCapacity - totalBooked);
+
+      return {
+        source: 'supabase',
+        event,
+        bank: {
+          ...bank,
+          customQrUrl: bank.customQrPath || ''
+        },
+        outroom,
+        tiers: tiers.map((t) => {
+          const sold = counts[t.id] || 0;
+          const tierRem = Math.max(0, Number(t.quota || 0) - sold);
+          return { ...t, sold, remaining: Math.min(tierRem, remainingTotal) };
+        }),
+        stats: { totalCapacity, totalBooked, remainingTotal }
+      };
+    } catch {
+      const res = await fetch('/api/config');
+      const fallback = await res.json();
+      return { source: 'api', outroom: { enabled: false, eventUrl: '' }, ...fallback };
+    }
+  }
+
   async function init() {
     try {
-      const res = await fetch('/api/config');
-      config = await res.json();
+      config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
       initStep1Controls();
       initDropzone();
       setDefaultPayDate();
+
+      const session = await SB.getSession();
+      applyAuthState(session?.user || null);
+
+      SB.client.auth.onAuthStateChange((_event, nextSession) => {
+        applyAuthState(nextSession?.user || null);
+      });
     } catch (err) {
-      toast('Could not load event configuration. Is the server running?');
+      toast('Could not load event configuration.');
+    }
+  }
+
+  function applyAuthState(user) {
+    currentUser = user;
+    SB.renderNavUserChip(user, 'nav-user-slot');
+
+    const gate = document.getElementById('booking-auth-gate');
+    const flow = document.getElementById('booking-flow-wrap');
+    const banner = document.getElementById('signed-in-user-banner');
+
+    if (!user) {
+      gate.style.display = 'block';
+      flow.style.display = 'none';
+      document.getElementById('gate-brand-lockup').innerHTML = renderLockup(config?.event || {});
+      document.getElementById('gate-google-btn-wrap').innerHTML = SB.renderGoogleButton('Continue with Google', 'booking-google-btn');
+      return;
+    }
+
+    gate.style.display = 'none';
+    flow.style.display = 'block';
+
+    const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email;
+    const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
+    banner.style.display = 'flex';
+    banner.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;">
+        ${avatar ? `<img src="${escapeHtml(avatar)}" alt="" style="width:32px;height:32px;border-radius:50%;" referrerpolicy="no-referrer" />` : ''}
+        <div>
+          <div style="font-size:0.86rem;font-weight:800;color:#fff;">Signed in with Google: ${escapeHtml(displayName)}</div>
+          <div style="font-size:0.76rem;color:#34d399;">${escapeHtml(user.email)} • Verified account</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <a href="/ticket.html" class="btn btn-ghost btn-sm">My Tickets</a>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.TEDxSupabase.signOut()">Switch Account</button>
+      </div>
+    `;
+
+    // Pre-fill attendee #1 from Google account if blank
+    if (attendeesDraft[0]) {
+      if (!attendeesDraft[0].fullName) attendeesDraft[0].fullName = user.user_metadata?.full_name || '';
+      if (!attendeesDraft[0].email) attendeesDraft[0].email = user.email || '';
     }
   }
 
@@ -41,20 +139,20 @@ window.BookingApp = (() => {
     document.getElementById('hero-theme-title').textContent = ev.themeTitle || 'UNBOUND';
     document.getElementById('hero-theme-subtitle').textContent =
       ev.themeSubtitle || 'Ideas in Motion — Youth, Innovation & Courage';
-    document.getElementById('hero-date').textContent = ev.dateDisplay || 'TBA';
+    document.getElementById('hero-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
     document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 04:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
     document.getElementById('footer-contact').textContent = `${ev.contactEmail || ''} • ${ev.contactPhone || ''}`;
 
-    const totalCap = stats.totalCapacity || 300;
+    const totalCap = stats.totalCapacity || 100;
     const remaining = stats.remainingTotal ?? totalCap;
     const pct = Math.min(100, Math.round(((totalCap - remaining) / Math.max(1, totalCap)) * 100));
     document.getElementById('seats-remaining').textContent = remaining;
     document.getElementById('seats-total').textContent = totalCap;
     document.getElementById('capacity-fill').style.width = `${pct}%`;
 
-    startCountdown(ev.dateISO || '2026-08-22');
+    startCountdown(ev.dateISO || '2026-12-18');
   }
 
   function startCountdown(dateISO) {
@@ -166,23 +264,22 @@ window.BookingApp = (() => {
     if (!tier) return;
     const total = Number(tier.price) * quantity;
     document.getElementById('summary-tier-label').textContent = `${tier.name} × ${quantity}`;
-    document.getElementById('summary-zone-label').textContent = `Zone: ${tier.seatZone || 'Main Auditorium'} • ${tier.remaining} available`;
+    document.getElementById('summary-zone-label').textContent = `Zone: ${tier.seatZone || 'CS Hall Main Arena'} • ${tier.remaining} available`;
     document.getElementById('summary-total').textContent = formatINR(total);
   }
 
   function syncAttendeesDraft() {
-    const defaultCategory = 'CS Academy Student';
-
     while (attendeesDraft.length < quantity) {
+      const idx = attendeesDraft.length;
       attendeesDraft.push({
-        fullName: '',
-        email: '',
+        fullName: idx === 0 && currentUser ? currentUser.user_metadata?.full_name || '' : '',
+        email: idx === 0 && currentUser ? currentUser.email || '' : '',
         phone: '',
         dob: '',
         gender: 'Prefer not to say',
-        category: defaultCategory,
-        institution: defaultCategory === 'CS Academy Student' ? 'CS Academy' : '',
-        campus: defaultCategory === 'CS Academy Student' ? 'Coimbatore (Kovaipudur)' : '',
+        category: 'CS Academy Student',
+        institution: 'CS Academy',
+        campus: 'Coimbatore (Kovaipudur)',
         gradeOrRole: '',
         rollOrId: '',
         city: 'Coimbatore',
@@ -256,13 +353,8 @@ window.BookingApp = (() => {
 
   function calcAgeDisplay(dob) {
     if (!dob) return '';
-    const d = new Date(dob);
-    if (Number.isNaN(d.getTime())) return '';
-    const now = new Date();
-    let age = now.getFullYear() - d.getFullYear();
-    const m = now.getMonth() - d.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
-    return age >= 0 && age <= 110 ? `${age} yrs` : '';
+    const age = SB.calculateAge(dob);
+    return dob && age >= 0 && age <= 110 ? `${age} yrs` : '';
   }
 
   function renderAttendeeForms() {
@@ -445,11 +537,20 @@ window.BookingApp = (() => {
         toast(`Attendee #${i + 1} has an invalid email address.`);
         return false;
       }
+      const age = SB.calculateAge(a.dob);
+      if (age < 5 || age > 100) {
+        toast(`Attendee #${i + 1} has an invalid Date of Birth.`);
+        return false;
+      }
     }
     return true;
   }
 
   function goStep(step) {
+    if (!currentUser) {
+      toast('Please sign in with Google first.');
+      return;
+    }
     if (step === 2 && !getSelectedTier()) {
       toast('Please select a ticket tier first.');
       return;
@@ -491,6 +592,7 @@ window.BookingApp = (() => {
     const tier = getSelectedTier();
     const total = Number(tier.price) * quantity;
     const bank = config.bank || {};
+    const outroom = config.outroom || {};
 
     document.getElementById('pay-amount-display').textContent = formatINR(total);
     document.getElementById('pay-instructions').textContent = bank.instructions || '';
@@ -499,6 +601,17 @@ window.BookingApp = (() => {
     document.getElementById('bk-acc-num').textContent = bank.accountNumber || '—';
     document.getElementById('bk-ifsc').textContent = bank.ifsc || '—';
     document.getElementById('bk-upi').textContent = bank.upiId || '—';
+
+    const outBox = document.getElementById('outroom-pay-box');
+    const outLink = document.getElementById('outroom-pay-link');
+    if (outroom.enabled && outroom.eventUrl) {
+      outBox.style.display = 'block';
+      const url = new URL(outroom.eventUrl);
+      if (currentUser?.email) url.searchParams.set('email', currentUser.email);
+      outLink.href = url.toString();
+    } else {
+      outBox.style.display = 'none';
+    }
 
     const customBtn = document.getElementById('btn-qr-custom');
     if (bank.customQrUrl) {
@@ -599,6 +712,11 @@ window.BookingApp = (() => {
   }
 
   async function submitBooking() {
+    if (!currentUser) {
+      toast('Please sign in with Google first.');
+      return;
+    }
+
     const utr = document.getElementById('pay-utr').value.trim();
     const method = document.getElementById('pay-method').value;
     const payDate = document.getElementById('pay-date').value;
@@ -609,42 +727,132 @@ window.BookingApp = (() => {
       return;
     }
 
+    const tier = getSelectedTier();
+    if (!tier || tier.remaining < attendeesDraft.length) {
+      toast('Not enough seats remaining in this tier.');
+      return;
+    }
+
     const btn = document.getElementById('submit-booking-btn');
     btn.disabled = true;
     btn.textContent = 'Submitting & Generating E-Tickets...';
 
     try {
-      const formData = new FormData();
-      formData.append(
-        'payload',
-        JSON.stringify({
-          tierId: selectedTierId,
-          attendees: attendeesDraft,
-          paymentMethod: method,
-          utrNumber: utr,
-          paymentDate: payDate,
-          paymentNote: payNote
-        })
-      );
+      // 1. Upload payment screenshot to Supabase Storage (if provided)
+      let screenshotPath = '';
       if (screenshotFile) {
-        formData.append('screenshot', screenshotFile);
+        const ext = (screenshotFile.name.split('.').pop() || 'png').toLowerCase();
+        const objectPath = `screenshots/${currentUser.id}/${Date.now()}_${SB.generateCode(6)}.${ext}`;
+        const { error: upErr } = await SB.client.storage
+          .from(SB.STORAGE_BUCKET)
+          .upload(objectPath, screenshotFile, { upsert: false, contentType: screenshotFile.type });
+        if (upErr) throw new Error(`Screenshot upload failed: ${upErr.message}`);
+        const { data: pub } = SB.client.storage.from(SB.STORAGE_BUCKET).getPublicUrl(objectPath);
+        screenshotPath = pub?.publicUrl || '';
       }
 
-      const res = await fetch('/api/bookings', {
-        method: 'POST',
-        body: formData
+      const bookingRef = `TEDX-BK-${SB.generateCode(6)}`;
+      const unitPrice = Number(tier.price);
+      const totalAmount = unitPrice * attendeesDraft.length;
+      const primary = attendeesDraft[0];
+
+      // 2. Insert booking into Supabase Postgres
+      const { data: bookingRow, error: bkErr } = await SB.client
+        .from('bookings')
+        .insert({
+          user_id: currentUser.id,
+          user_email: currentUser.email,
+          booking_ref: bookingRef,
+          primary_name: primary.fullName.trim(),
+          primary_email: primary.email.trim().toLowerCase(),
+          primary_phone: primary.phone.trim(),
+          tier_id: tier.id,
+          tier_name: tier.name,
+          unit_price: unitPrice,
+          quantity: attendeesDraft.length,
+          total_amount: totalAmount,
+          payment_method: method,
+          payment_provider: method.includes('Outroom') ? 'OUTROOM' : 'DIRECT',
+          utr_number: utr,
+          payment_date: payDate,
+          payment_note: payNote,
+          screenshot_path: screenshotPath,
+          status: 'PENDING_VERIFICATION'
+        })
+        .select()
+        .single();
+
+      if (bkErr) {
+        if (bkErr.message?.includes('idx_bookings_utr') || bkErr.code === '23505') {
+          throw new Error(`UTR / Transaction Reference (${utr}) is already submitted.`);
+        }
+        throw new Error(bkErr.message || 'Could not save booking.');
+      }
+
+      // 3. Insert attendee ticket rows
+      const ticketRowsToInsert = attendeesDraft.map((att) => {
+        const ticketId = `TEDXCSA-26-${SB.generateCode(6)}`;
+        return {
+          user_id: currentUser.id,
+          ticket_id: ticketId,
+          booking_id: bookingRow.id,
+          booking_ref: bookingRef,
+          barcode_payload: ticketId.replace(/-/g, ''),
+          signature: SB.generateCode(12),
+          tier_id: tier.id,
+          tier_name: tier.name,
+          seat_zone: tier.seatZone || 'CS Hall Main Arena',
+          full_name: att.fullName.trim(),
+          email: att.email.trim().toLowerCase(),
+          phone: att.phone.trim(),
+          dob: att.dob,
+          age: SB.calculateAge(att.dob),
+          gender: att.gender,
+          category: att.category,
+          institution: att.institution,
+          campus: att.campus,
+          grade_or_role: att.gradeOrRole,
+          roll_or_id: att.rollOrId,
+          city: att.city,
+          dietary: att.dietary,
+          tshirt_size: att.tshirtSize,
+          emergency_name: att.emergencyName.trim(),
+          emergency_phone: att.emergencyPhone.trim(),
+          referral_source: att.referralSource,
+          status: 'PENDING_VERIFICATION',
+          checked_in: false
+        };
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Booking failed.');
-      }
 
-      showBookingResult(data);
-      toast('Booking submitted! Your Unique Ticket ID & Barcode pass is ready.', 'success');
+      const { data: createdTickets, error: tkErr } = await SB.client
+        .from('tickets')
+        .insert(ticketRowsToInsert)
+        .select();
 
-      // Refresh config seat counts
-      const cfgRes = await fetch('/api/config');
-      config = await cfgRes.json();
+      if (tkErr) throw new Error(tkErr.message || 'Could not create tickets.');
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'BOOKING_CREATED',
+        actor: currentUser.email,
+        target_id: bookingRef,
+        details: { quantity: attendeesDraft.length, totalAmount, utrNumber: utr }
+      });
+
+      showBookingResult({
+        bookingRef,
+        status: bookingRow.status,
+        tickets: (createdTickets || []).map((t) => ({
+          ticketId: t.ticket_id,
+          fullName: t.full_name,
+          tierName: t.tier_name,
+          seatZone: t.seat_zone,
+          status: t.status
+        }))
+      });
+
+      toast('Booking saved to Supabase! Your E-Ticket & Barcode pass is ready.', 'success');
+      config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
     } catch (err) {
@@ -665,7 +873,7 @@ window.BookingApp = (() => {
     document.getElementById('result-subtitle').textContent =
       data.status === 'VERIFIED'
         ? 'Your payment is verified! Download or print your official E-Ticket below.'
-        : 'Your payment proof has been logged in our database. You can preview your E-Ticket now — once our finance team verifies your UTR, your pass automatically upgrades to VERIFIED status!';
+        : 'Your registration & payment proof are saved in Supabase. You can preview your E-Ticket now — once verified, your pass upgrades to VERIFIED automatically!';
 
     const list = document.getElementById('result-tickets-list');
     list.innerHTML = (data.tickets || [])

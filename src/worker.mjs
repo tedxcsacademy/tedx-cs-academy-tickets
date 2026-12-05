@@ -385,6 +385,123 @@ export default {
         return json({ ok: true, service: 'tedx-cs-academy-tickets-cf', time: new Date().toISOString() });
       }
 
+      if (method === 'GET' && pathname === '/api/qr') {
+        const text = sanitizeText(url.searchParams.get('text'), 300);
+        if (!text) return json({ error: 'Missing text parameter.' }, 400);
+        return json({ dataUrl: generateQrDataUrl(text) });
+      }
+
+      // Outroom.in Auto-Verification Webhook -> updates Supabase booking & tickets to VERIFIED
+      if (method === 'POST' && pathname === '/api/webhooks/outroom') {
+        const rawBody = await request.text();
+        if (env.OUTROOM_WEBHOOK_SECRET) {
+          const sigHeader =
+            request.headers.get('x-outroom-signature') ||
+            request.headers.get('x-webhook-secret') ||
+            '';
+          const expectedHmac = await hmacHex(env.OUTROOM_WEBHOOK_SECRET, rawBody);
+          if (sigHeader !== env.OUTROOM_WEBHOOK_SECRET && sigHeader !== expectedHmac) {
+            return json({ error: 'Invalid Outroom webhook signature.' }, 401);
+          }
+        }
+
+        let body = {};
+        try {
+          body = JSON.parse(rawBody || '{}');
+        } catch {
+          return json({ error: 'Invalid JSON payload.' }, 400);
+        }
+
+        const data = body.data || body.order || body;
+        const statusStr = String(data.status || body.event || '').toUpperCase();
+        const isPaid =
+          statusStr.includes('PAID') ||
+          statusStr.includes('SUCCESS') ||
+          statusStr.includes('COMPLETED') ||
+          data.paid === true;
+
+        if (!isPaid) {
+          return json({ ok: true, ignored: true, reason: `Status not paid (${statusStr || 'unknown'})` });
+        }
+
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        if (!sbSecret) {
+          return json(
+            {
+              ok: false,
+              error: 'Configure SUPABASE_SECRET_KEY in Cloudflare Worker secrets to enable automatic Supabase verification.'
+            },
+            500
+          );
+        }
+
+        const utr = sanitizeText(data.utr || data.payment_id || data.reference_id || data.transaction_id || '', 80);
+        const buyerEmail = sanitizeText(data.email || data.buyer_email || data.customer_email || '', 140).toLowerCase();
+        const bookingRef = sanitizeText(data.booking_ref || data.notes?.booking_ref || '', 60);
+        const amount = Number(data.amount || data.total_amount || 0);
+
+        const sbHeaders = {
+          apikey: sbSecret,
+          Authorization: `Bearer ${sbSecret}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        };
+
+        let filterQuery = '';
+        if (bookingRef) {
+          filterQuery = `booking_ref=eq.${encodeURIComponent(bookingRef)}`;
+        } else if (utr) {
+          filterQuery = `utr_number=ilike.${encodeURIComponent(utr)}`;
+        } else if (buyerEmail) {
+          filterQuery = `primary_email=eq.${encodeURIComponent(buyerEmail)}&status=eq.PENDING_VERIFICATION`;
+          if (amount > 0) filterQuery += `&total_amount=eq.${Math.round(amount)}`;
+        } else {
+          return json({ error: 'Webhook missing booking_ref, utr, or email to match order.' }, 400);
+        }
+
+        const findRes = await fetch(`${sbUrl}/rest/v1/bookings?${filterQuery}&order=id.desc&limit=1`, {
+          headers: sbHeaders
+        });
+        const found = await findRes.json();
+        const target = Array.isArray(found) ? found[0] : null;
+        if (!target) {
+          return json({ ok: true, matched: false, message: 'No matching pending booking found.' });
+        }
+
+        const now = new Date().toISOString();
+        await fetch(`${sbUrl}/rest/v1/bookings?id=eq.${target.id}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            status: 'VERIFIED',
+            payment_provider: 'OUTROOM',
+            verified_by: 'outroom-webhook',
+            verified_at: now,
+            utr_number: utr || target.utr_number
+          })
+        });
+
+        await fetch(`${sbUrl}/rest/v1/tickets?booking_id=eq.${target.id}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({ status: 'VERIFIED' })
+        });
+
+        await fetch(`${sbUrl}/rest/v1/audit_logs`, {
+          method: 'POST',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            action: 'OUTROOM_WEBHOOK_VERIFIED',
+            actor: 'outroom.in',
+            target_id: target.booking_ref,
+            details: { utr, amount, email: buyerEmail }
+          })
+        });
+
+        return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED' });
+      }
+
       if (method === 'GET' && pathname === '/api/config') {
         const event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
         const bank = await getSetting(db, 'bank', DEFAULT_CONFIG.bank);
