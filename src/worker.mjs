@@ -367,13 +367,11 @@ export default {
     }
 
     try {
-      await ensureDefaults(env);
-      const db = env.DB;
-
       // Serve uploaded images from D1 media table
       if (method === 'GET' && pathname.startsWith('/media/')) {
+        await ensureDefaults(env);
         const id = decodeURIComponent(pathname.slice('/media/'.length));
-        const row = await db.prepare('SELECT mime_type, data_base64 FROM media WHERE id = ?').bind(id).first();
+        const row = await env.DB.prepare('SELECT mime_type, data_base64 FROM media WHERE id = ?').bind(id).first();
         if (!row) return new Response('Not found', { status: 404 });
         const bytes = base64ToBytes(row.data_base64);
         return new Response(bytes, {
@@ -593,6 +591,9 @@ export default {
 
         return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED' });
       }
+
+      await ensureDefaults(env);
+      const db = env.DB;
 
       if (method === 'GET' && pathname === '/api/config') {
         const event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
