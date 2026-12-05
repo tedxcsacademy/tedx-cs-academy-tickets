@@ -194,7 +194,7 @@ window.BookingApp = (() => {
     document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
-    document.getElementById('footer-contact').textContent = `${ev.contactEmail || ''} • ${ev.contactPhone || ''}`;
+    document.getElementById('footer-contact').textContent = ev.contactEmail || 'tedxcsacademy@gmail.com';
 
     const pill = document.getElementById('hero-sale-pill');
     if (pill) {

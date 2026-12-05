@@ -108,8 +108,8 @@ const DEFAULT_CONFIG = {
     gatesOpen: '08:15 AM IST',
     venueName: 'CS Hall, CS Academy Coimbatore',
     venueAddress: 'Kovaipudur, Coimbatore, Tamil Nadu 641042',
-    contactEmail: 'tedx@csacademy.in',
-    contactPhone: '+91 98765 43210',
+    contactEmail: 'tedxcsacademy@gmail.com',
+    contactPhone: '',
     totalCapacity: 100,
     requireManualVerification: true,
     disclaimer: 'This independent TEDx event is operated under license from TED.'
