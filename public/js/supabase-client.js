@@ -101,7 +101,7 @@ window.TEDxSupabase = (() => {
     const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
     const email = user.email || '';
     const adminTag = isAdminUser(user)
-      ? '<span style="background:rgba(235,0,40,0.2);color:#ff5d77;font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;">ADMIN</span>'
+      ? '<a href="/admin.html" style="background:rgba(235,0,40,0.2);color:#ff5d77;font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;">ADMIN</a>'
       : '';
     el.innerHTML = `
       <div class="nav-user-chip">
