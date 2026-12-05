@@ -418,7 +418,11 @@ window.TicketApp = (() => {
       await new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
-          ctx.drawImage(img, 58, 785, 520, 140);
+          const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 3.8;
+          const drawH = 135;
+          const drawW = Math.min(540, Math.round(drawH * ratio));
+          const finalH = Math.round(drawW / ratio);
+          ctx.drawImage(img, 58, 788, drawW, finalH);
           URL.revokeObjectURL(svgUrl);
           resolve();
         };

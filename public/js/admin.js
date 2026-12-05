@@ -1059,11 +1059,10 @@ window.AdminApp = (() => {
 
       const scanConfig = {
         fps: 15,
-        qrbox: (vw, vh) => {
-          const edge = Math.max(160, Math.min(250, Math.floor(Math.min(vw, vh) * 0.72)));
-          return { width: edge, height: edge };
-        },
-        aspectRatio: 1.0
+        qrbox: (vw, vh) => ({
+          width: Math.max(180, Math.floor(vw * 0.78)),
+          height: Math.max(150, Math.floor(vh * 0.6))
+        })
       };
 
       await html5QrScanner.start(

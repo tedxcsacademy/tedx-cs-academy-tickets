@@ -1627,8 +1627,7 @@ table.data-table tr:hover td {
 .scanner-viewport {
   position: relative;
   width: 100%;
-  min-height: 290px;
-  max-height: 430px;
+  min-height: 250px;
   border-radius: 18px;
   overflow: hidden;
   background: #050508;
@@ -1637,15 +1636,28 @@ table.data-table tr:hover td {
   place-items: center;
 }
 
+.scanner-viewport.is-active {
+  aspect-ratio: 4 / 3;
+  max-height: 440px;
+}
+
 #scanner-reader {
+  position: relative;
   width: 100%;
   height: 100%;
 }
 
-#scanner-reader video {
+.scanner-viewport.is-active #scanner-reader {
+  position: absolute;
+  inset: 0;
+}
+
+.scanner-viewport.is-active #scanner-reader > div,
+.scanner-viewport.is-active #scanner-reader video {
+  position: absolute !important;
+  inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  max-height: 430px;
   object-fit: cover !important;
   border-radius: 16px;
 }
@@ -1690,8 +1702,8 @@ table.data-table tr:hover td {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(68%, 240px);
-  aspect-ratio: 1 / 1;
+  width: min(78%, 270px);
+  height: min(62%, 220px);
   transform: translate(-50%, -50%);
   border-radius: 16px;
   box-shadow: 0 0 0 9999px rgba(4, 4, 8, 0.42);
@@ -1793,6 +1805,8 @@ table.data-table tr:hover td {
 .scan-sheet {
   width: 100%;
   max-width: 460px;
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
   border-radius: 24px;
   padding: 28px 24px 24px;
   background: linear-gradient(170deg, #161822, #0c0d13);
@@ -1976,8 +1990,13 @@ table.data-table tr:hover td {
 }
 
 @media (max-width: 640px) {
-  .scanner-viewport {
-    min-height: 310px;
+  .scanner-viewport.is-active {
+    aspect-ratio: 3 / 4;
+    max-height: 68dvh;
+  }
+  .scanner-reticle {
+    width: min(78%, 240px);
+    height: min(56%, 220px);
   }
   .scan-sheet {
     padding: 24px 18px 20px;
