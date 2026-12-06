@@ -2301,33 +2301,10 @@ table.data-table tr:hover td {
 }
 
 .speaker-bio {
-  margin: 0 0 16px;
+  margin: 0;
   font-size: 0.85rem;
   line-height: 1.55;
   color: var(--text-secondary);
-  flex: 1;
-}
-
-.speaker-poster-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-subtle);
-  color: #e4e4ec;
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-  align-self: flex-start;
-  transition: all 0.2s ease;
-}
-
-.speaker-poster-btn:hover {
-  background: rgba(235, 0, 40, 0.16);
-  border-color: rgba(235, 0, 40, 0.45);
-  color: #ffffff;
 }
 
 @media (max-width: 1120px) {

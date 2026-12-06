@@ -150,9 +150,6 @@
             <p class="speaker-bio">
               Founder of Iron Lady (2017), empowering women to reach top leadership roles. Co-founded Head Held High Foundation at 25 to train rural youth. Serial social entrepreneur honoured as a CNN-IBN Real Hero.
             </p>
-            <button type="button" class="speaker-poster-btn" onclick="window.BookingApp.openSpeakerPoster('Mr. Rajesh Bhat', '/images/speakers/rajesh-bhat-poster.jpg')">
-              View Official Poster ↗
-            </button>
           </div>
         </article>
 
@@ -166,9 +163,6 @@
             <p class="speaker-bio">
               Psychologist and Founder of Sristi Foundation with 15+ years empowering people with intellectual disabilities. Built Sristi Village, a 10-acre inclusive eco-community. Acumen Fellow 2022 and Tamil Nadu Corona Warrior Awardee.
             </p>
-            <button type="button" class="speaker-poster-btn" onclick="window.BookingApp.openSpeakerPoster('Mr. G. Karthikeyan', '/images/speakers/g-karthikeyan-poster.jpg')">
-              View Official Poster ↗
-            </button>
           </div>
         </article>
 
@@ -182,9 +176,6 @@
             <p class="speaker-bio">
               Environmentalist, Author, and Partnership Lead at Titan LeAP. Led environmental awareness drives across 58 government schools and set a world record with a 24-hour conservation talk. Coimbatore Corporation Green Awardee.
             </p>
-            <button type="button" class="speaker-poster-btn" onclick="window.BookingApp.openSpeakerPoster('Dr. Ashwin Nithish', '/images/speakers/ashwin-nithish-poster.jpg')">
-              View Official Poster ↗
-            </button>
           </div>
         </article>
 
@@ -198,9 +189,6 @@
             <p class="speaker-bio">
               Conservation Ecologist and Assistant Professor at RV University, Bengaluru. Ph.D. in Zoology (Bharathiar University / SACON, Coimbatore), researching human–wildlife coexistence across the Western Ghats. Recipient of the Hasmukh Shah Memorial Award 2024.
             </p>
-            <button type="button" class="speaker-poster-btn" onclick="window.BookingApp.openSpeakerPoster('Dr. Milda David', '/images/speakers/milda-david-poster.jpg')">
-              View Official Poster ↗
-            </button>
           </div>
         </article>
       </div>
@@ -612,17 +600,6 @@
       </div>
     </div>
   </footer>
-
-  <!-- SPEAKER POSTER LIGHTBOX -->
-  <div class="modal-backdrop" id="speaker-poster-modal" onclick="if(event.target.id==='speaker-poster-modal') window.BookingApp.closeSpeakerPoster()">
-    <div class="modal-box" style="max-width:480px;text-align:center;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:1.1rem;font-weight:800;" id="speaker-poster-title">Speaker Poster</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.BookingApp.closeSpeakerPoster()">Close ✕</button>
-      </div>
-      <img id="speaker-poster-img" src="" alt="Speaker Poster" style="max-width:100%;max-height:74vh;border-radius:14px;border:1px solid var(--border-subtle);display:block;margin:0 auto;" />
-    </div>
-  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/js/brand.js"></script>

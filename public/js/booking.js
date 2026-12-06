@@ -1248,19 +1248,6 @@ window.BookingApp = (() => {
     }
   }
 
-  function openSpeakerPoster(name, src) {
-    const modal = document.getElementById('speaker-poster-modal');
-    const title = document.getElementById('speaker-poster-title');
-    const img = document.getElementById('speaker-poster-img');
-    if (title) title.textContent = name || 'Speaker Poster';
-    if (img) img.src = src;
-    if (modal) modal.classList.add('open');
-  }
-
-  function closeSpeakerPoster() {
-    document.getElementById('speaker-poster-modal')?.classList.remove('open');
-  }
-
   document.addEventListener('DOMContentLoaded', () => {
     initIntroAndMotion();
     initFaqAccordion();
@@ -1276,8 +1263,6 @@ window.BookingApp = (() => {
     setQrMode,
     copyBankField,
     submitBooking,
-    resetBooking,
-    openSpeakerPoster,
-    closeSpeakerPoster
+    resetBooking
   };
 })();
