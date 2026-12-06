@@ -218,7 +218,7 @@
       <div class="section-header">
         <div>
           <h2 class="section-title">Reserve &amp; Collect E-Ticket</h2>
-          <p class="section-desc">Complete your attendee details, transfer via Bank / UPI QR, and receive your Unique ID &amp; Scannable Barcode E-Ticket.</p>
+          <p class="section-desc">Complete your attendee details, pay via exact-amount UPI QR, and track your verification status.</p>
         </div>
       </div>
 
@@ -251,7 +251,7 @@
           </div>
           <div class="step-tab" data-step="3" onclick="window.BookingApp.goStep(3)">
             <span class="step-num">3</span>
-            <span>Bank / UPI QR &amp; Verification</span>
+            <span>UPI QR &amp; Verification</span>
           </div>
         </div>
 
@@ -405,16 +405,12 @@
                     <label for="pay-method">Payment Method <span class="req">*</span></label>
                     <select id="pay-method" class="select">
                       <option value="UPI">UPI (GPay / PhonePe / Paytm / BHIM)</option>
-                      <option value="Outroom (Cashfree UPI/Card)">Outroom (UPI / Card / Netbanking)</option>
-                      <option value="NEFT / IMPS">Bank Transfer (NEFT / IMPS / RTGS)</option>
-                      <option value="Bank Cash Deposit">Bank Branch Deposit</option>
-                      <option value="Campus Desk">CS Academy Organizing Desk</option>
                     </select>
                   </div>
 
                   <div class="field col-span-full">
                     <label for="pay-utr">UTR / Transaction Reference ID <span style="color:var(--text-muted);font-weight:500;">(Optional — auto-matched by paise)</span></label>
-                    <input id="pay-utr" class="input" placeholder="Optional: e.g. 423198765432 if paying via NEFT/manual" maxlength="60" />
+                    <input id="pay-utr" class="input" placeholder="Optional: e.g. 423198765432 (UPI Ref / UTR)" maxlength="60" />
                   </div>
 
                   <div class="field col-span-full">
