@@ -1293,7 +1293,7 @@ window.BookingApp = (() => {
         }))
       });
 
-      toast('Booking submitted! Your E-Ticket & Barcode pass is ready.', 'success');
+      toast('Booking submitted! Verification may take up to 1 day (24 hours).', 'success');
       lockedPayableAmount = null;
       lockedBaseTotal = null;
       lockedPaiseOffset = null;
@@ -1305,7 +1305,7 @@ window.BookingApp = (() => {
       toast(err.message || 'Submission failed.');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Complete Booking & Generate E-Ticket';
+      btn.textContent = 'Confirm Payment & Submit Registration →';
     }
   }
 
@@ -1315,11 +1315,15 @@ window.BookingApp = (() => {
     document.getElementById('step-panel-3').style.display = 'none';
     document.getElementById('step-panel-result').style.display = 'block';
 
+    const isVerified = data.status === 'VERIFIED';
     document.getElementById('result-booking-ref').textContent = data.bookingRef;
-    document.getElementById('result-subtitle').textContent =
-      data.status === 'VERIFIED'
-        ? 'Your payment is verified! Download or print your official E-Ticket below.'
-        : 'Your registration & payment proof have been received. You can preview your E-Ticket now — once verified, your pass upgrades to VERIFIED automatically!';
+    const badgeEl = document.getElementById('result-badge');
+    const titleEl = document.getElementById('result-title');
+    if (badgeEl) badgeEl.textContent = isVerified ? 'VERIFIED PASS READY' : 'STILL VERIFYING PAYMENT';
+    if (titleEl) titleEl.textContent = isVerified ? 'Your TEDx Pass Is Ready!' : 'Registration Received — Still Verifying';
+    document.getElementById('result-subtitle').textContent = isVerified
+      ? 'Your payment is verified! Download or print your official E-Ticket below.'
+      : 'Your booking is recorded, and your payment is currently being verified. It may take up to 1 day (24 hours) for verification. Your E-Ticket will unlock automatically once verified.';
 
     const list = document.getElementById('result-tickets-list');
     list.innerHTML = (data.tickets || [])
@@ -1329,22 +1333,28 @@ window.BookingApp = (() => {
         <div>
           <div style="font-weight:800;font-size:1.05rem;">${escapeHtml(t.fullName)}</div>
           <div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">
-            ${escapeHtml(t.tierName)} • ${escapeHtml(t.seatZone)}
+            ${escapeHtml(t.tierName)}
           </div>
           <div style="font-family:var(--font-mono);font-size:0.85rem;color:#fff;margin-top:6px;">
-            ID: <strong>${escapeHtml(t.ticketId)}</strong>
+            Ref: <strong>${escapeHtml(t.ticketId)}</strong>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           ${statusBadge(t.status)}
-          <a href="/ticket.html?id=${encodeURIComponent(t.ticketId)}" class="btn btn-primary btn-sm">Open E-Ticket &amp; Barcode →</a>
+          <a href="/ticket.html?id=${encodeURIComponent(t.ticketId)}" class="btn ${t.status === 'VERIFIED' ? 'btn-primary' : 'btn-secondary'} btn-sm">
+            ${t.status === 'VERIFIED' ? 'Open E-Ticket & Barcode →' : 'View Still Verifying Page →'}
+          </a>
         </div>
       </div>`
       )
       .join('');
 
-    if (data.tickets?.[0]) {
-      document.getElementById('result-primary-ticket-link').href = `/ticket.html?id=${encodeURIComponent(data.tickets[0].ticketId)}`;
+    const primaryLink = document.getElementById('result-primary-ticket-link');
+    if (primaryLink) {
+      primaryLink.textContent = isVerified ? 'Open Full Printable E-Ticket & Barcode →' : 'View Verification Status Page →';
+      if (data.tickets?.[0]) {
+        primaryLink.href = `/ticket.html?id=${encodeURIComponent(data.tickets[0].ticketId)}`;
+      }
     }
   }
 

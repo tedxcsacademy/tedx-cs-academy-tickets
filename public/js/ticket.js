@@ -96,7 +96,9 @@ window.TicketApp = (() => {
             </div>
             <div style="display:flex;align-items:center;gap:10px;">
               ${statusBadge(t.status, Boolean(t.checked_in))}
-              <button type="button" class="btn btn-primary btn-sm" onclick="window.TicketApp.loadTicket('${escapeHtml(t.ticket_id)}')">View Pass</button>
+              <button type="button" class="btn ${t.status === 'VERIFIED' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="window.TicketApp.loadTicket('${escapeHtml(t.ticket_id)}')">
+                ${t.status === 'VERIFIED' ? 'View Pass' : 'Check Status'}
+              </button>
             </div>
           </div>`
         )
@@ -194,8 +196,10 @@ window.TicketApp = (() => {
             rejection_reason: bk.rejection_reason || '',
             verified_at: bk.verified_at || null
           };
-          qrPayload = `TEDXCSA|${ticket.ticket_id}|${ticket.signature}`;
-          qrDataUrl = await buildQrDataUrl(qrPayload);
+          if (ticket.status === 'VERIFIED') {
+            qrPayload = `TEDXCSA|${ticket.ticket_id}|${ticket.signature}`;
+            qrDataUrl = await buildQrDataUrl(qrPayload);
+          }
         }
       }
 
@@ -226,16 +230,18 @@ window.TicketApp = (() => {
   function setupAutoPoll(ticket) {
     if (pollTimer) clearInterval(pollTimer);
     const note = document.getElementById('live-poll-note');
+    const pendNote = document.getElementById('pending-poll-note');
 
     if (ticket.status === 'PENDING_VERIFICATION') {
-      note.textContent = '◷ Payment verification pending — auto-checking live status every 8s...';
+      if (note) note.textContent = '';
+      if (pendNote) pendNote.textContent = '◷ Auto-checking verification status every 8 seconds...';
       pollTimer = setInterval(() => loadTicket(ticket.ticket_id, true), 8000);
     } else if (ticket.status === 'VERIFIED' && !ticket.checked_in) {
-      note.textContent = '✓ Payment verified — E-Ticket is active for auditorium entry.';
+      if (note) note.textContent = '✓ Payment verified — E-Ticket is active for auditorium entry.';
     } else if (ticket.checked_in) {
-      note.textContent = `● Checked in at gate on ${new Date(ticket.checked_in_at).toLocaleString('en-IN')}`;
+      if (note) note.textContent = `● Checked in at gate on ${new Date(ticket.checked_in_at).toLocaleString('en-IN')}`;
     } else {
-      note.textContent = '';
+      if (note) note.textContent = '';
     }
   }
 
@@ -243,8 +249,43 @@ window.TicketApp = (() => {
     const t = data.ticket;
     const ev = data.event || {};
 
-    document.getElementById('ticket-empty').style.display = 'none';
-    document.getElementById('ticket-stage').style.display = 'block';
+    const emptyEl = document.getElementById('ticket-empty');
+    const stageEl = document.getElementById('ticket-stage');
+    const pendingEl = document.getElementById('ticket-pending-view');
+    const rejectedEl = document.getElementById('ticket-rejected-view');
+
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    if (t.status !== 'VERIFIED') {
+      if (stageEl) stageEl.style.display = 'none';
+      const qrImg = document.getElementById('tk-qr-img');
+      if (qrImg) qrImg.src = '';
+      const barcodeSvg = document.getElementById('barcode-svg');
+      if (barcodeSvg) barcodeSvg.innerHTML = '';
+
+      if (t.status === 'REJECTED') {
+        if (pendingEl) pendingEl.style.display = 'none';
+        if (rejectedEl) rejectedEl.style.display = 'block';
+        const reasonEl = document.getElementById('rej-reason-text');
+        if (reasonEl) {
+          reasonEl.textContent = t.rejection_reason || 'Please contact the organizing desk for clarification.';
+        }
+      } else {
+        if (rejectedEl) rejectedEl.style.display = 'none';
+        if (pendingEl) pendingEl.style.display = 'block';
+        const pName = document.getElementById('pend-name');
+        const pRef = document.getElementById('pend-ref');
+        const pTid = document.getElementById('pend-tid');
+        if (pName) pName.textContent = t.full_name || '—';
+        if (pRef) pRef.textContent = t.booking_ref || '—';
+        if (pTid) pTid.textContent = t.ticket_id || '—';
+      }
+      return;
+    }
+
+    if (pendingEl) pendingEl.style.display = 'none';
+    if (rejectedEl) rejectedEl.style.display = 'none';
+    if (stageEl) stageEl.style.display = 'block';
 
     document.getElementById('ticket-brand-lockup').innerHTML = renderLockup(ev);
     document.getElementById('tk-theme').textContent = `${ev.themeTitle || 'What If?'} • OFFICIAL E-TICKET`;
@@ -300,7 +341,10 @@ window.TicketApp = (() => {
   }
 
   async function downloadPng() {
-    if (!currentData) return;
+    if (!currentData || currentData.ticket?.status !== 'VERIFIED') {
+      toast('Your E-Ticket PNG unlocks once payment verification is complete.');
+      return;
+    }
     const t = currentData.ticket;
     const ev = currentData.event || {};
 
@@ -454,10 +498,22 @@ window.TicketApp = (() => {
     toast(`Downloaded ${t.ticket_id}.png`, 'success');
   }
 
+  async function refreshCurrent() {
+    if (currentData?.ticket?.ticket_id) {
+      await loadTicket(currentData.ticket.ticket_id, false);
+      if (currentData?.ticket?.status === 'PENDING_VERIFICATION') {
+        toast('Still verifying payment — check back shortly (up to 1 day).');
+      } else if (currentData?.ticket?.status === 'VERIFIED') {
+        toast('Verified! Your official E-Ticket is now unlocked.', 'success');
+      }
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', init);
 
   return {
     loadTicket,
+    refreshCurrent,
     copyTicketId,
     downloadPng
   };

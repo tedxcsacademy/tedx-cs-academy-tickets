@@ -446,7 +446,7 @@
                 <div style="margin-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(2)">← Back</button>
                   <button type="button" class="btn btn-primary" id="submit-booking-btn" onclick="window.BookingApp.submitBooking()">
-                    Complete Booking &amp; Generate E-Ticket
+                    Confirm Payment &amp; Submit Registration →
                   </button>
                 </div>
               </div>
@@ -458,9 +458,9 @@
             <div style="text-align:center;max-width:680px;margin:0 auto 28px;">
               <div class="eyebrow" style="margin-bottom:12px;">
                 <span class="eyebrow-dot"></span>
-                <span>BOOKING REGISTERED</span>
+                <span id="result-badge">STILL VERIFYING PAYMENT</span>
               </div>
-              <h2 style="margin:0 0 8px;font-size:1.95rem;font-weight:900;">Your TEDx Pass Has Been Issued!</h2>
+              <h2 style="margin:0 0 8px;font-size:1.95rem;font-weight:900;" id="result-title">Registration Received — Still Verifying</h2>
               <p style="margin:0;color:var(--text-secondary);" id="result-subtitle"></p>
               <div style="margin-top:14px;display:inline-flex;gap:12px;align-items:center;padding:10px 18px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border-strong);">
                 <span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">BOOKING REF:</span>
@@ -471,7 +471,7 @@
             <div id="result-tickets-list" style="display:grid;gap:14px;max-width:740px;margin:0 auto;"></div>
 
             <div style="text-align:center;margin-top:26px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
-              <a id="result-primary-ticket-link" href="/ticket.html" class="btn btn-primary">Open Full Printable E-Ticket &amp; Barcode →</a>
+              <a id="result-primary-ticket-link" href="/ticket.html" class="btn btn-primary">View Verification Status Page →</a>
               <button type="button" class="btn btn-secondary" onclick="window.BookingApp.resetBooking()">Book Another Ticket</button>
             </div>
           </div>

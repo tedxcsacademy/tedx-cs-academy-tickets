@@ -136,6 +136,62 @@
       <div style="font-size:1.1rem;font-weight:700;color:#fff;margin-bottom:6px;">No Ticket Selected Yet</div>
       <div style="font-size:0.9rem;">Search above using your Ticket ID, Booking Reference, Email, or Phone — or <a href="/" style="color:var(--ted-red);font-weight:700;">book a new pass here</a>.</div>
     </div>
+
+    <!-- Separate "Still Verifying" Screen (Shown instead of ticket until status === 'VERIFIED') -->
+    <div id="ticket-pending-view" style="display:none;max-width:680px;margin:16px auto;">
+      <div class="bank-card" style="text-align:center;padding:36px 28px;border-color:rgba(245,158,11,0.42);background:linear-gradient(170deg, rgba(245,158,11,0.08), var(--bg-card) 58%);">
+        <div style="width:74px;height:74px;border-radius:50%;margin:0 auto 18px;background:rgba(245,158,11,0.14);border:2px solid rgba(245,158,11,0.5);display:grid;place-items:center;color:#fbbf24;">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <span class="status-pill status-PENDING_VERIFICATION" style="margin-bottom:12px;">◷ Still Verifying Payment</span>
+        <h2 style="margin:6px 0 10px;font-size:1.65rem;font-weight:900;color:#ffffff;">Payment Verification in Progress</h2>
+        <p style="margin:0 auto 16px;font-size:0.96rem;line-height:1.6;color:var(--text-secondary);max-width:520px;">
+          We have received your registration. <strong style="color:#ffffff;">It may take up to 1 day (24 hours) for verification.</strong>
+          Your official E-Ticket, barcode, and QR code are kept hidden until verification is complete and will appear here automatically once confirmed.
+        </p>
+
+        <div style="margin:18px auto 22px;padding:16px 18px;border-radius:14px;background:var(--bg-obsidian);border:1px solid var(--border-subtle);text-align:left;display:grid;gap:8px;font-size:0.86rem;max-width:460px;">
+          <div style="display:flex;justify-content:space-between;gap:12px;">
+            <span style="color:var(--text-muted);">Attendee</span>
+            <strong id="pend-name" style="color:#ffffff;">—</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;">
+            <span style="color:var(--text-muted);">Booking Reference</span>
+            <code id="pend-ref" style="font-family:var(--font-mono);color:#ffffff;">—</code>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;">
+            <span style="color:var(--text-muted);">Ticket Reference</span>
+            <code id="pend-tid" style="font-family:var(--font-mono);color:var(--text-secondary);">—</code>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;">
+            <span style="color:var(--text-muted);">Status</span>
+            <span style="color:#fbbf24;font-weight:700;">◷ Pending Verification</span>
+          </div>
+        </div>
+
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:16px;" id="pending-poll-note">
+          Auto-checking verification status every 8 seconds...
+        </div>
+
+        <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.TicketApp.refreshCurrent()">↻ Check Status Now</button>
+          <a href="/" class="btn btn-secondary btn-sm">← Back to Booking Page</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Separate "Rejected" Screen -->
+    <div id="ticket-rejected-view" style="display:none;max-width:680px;margin:16px auto;">
+      <div class="bank-card" style="text-align:center;padding:34px 26px;border-color:rgba(239,68,68,0.45);background:linear-gradient(170deg, rgba(239,68,68,0.08), var(--bg-card) 58%);">
+        <span class="status-pill status-REJECTED" style="margin-bottom:12px;">✕ Verification Declined</span>
+        <h2 style="margin:6px 0 10px;font-size:1.5rem;font-weight:900;color:#ffffff;">Payment Could Not Be Verified</h2>
+        <p style="margin:0 auto 14px;font-size:0.92rem;color:#fca5a5;max-width:500px;" id="rej-reason-text"></p>
+        <p style="margin:0 auto 20px;font-size:0.84rem;color:var(--text-secondary);max-width:480px;">
+          If you have completed payment, please email <strong style="color:#fff;">tedxcsacademy@gmail.com</strong> with your Booking Reference and payment screenshot.
+        </p>
+        <a href="/" class="btn btn-secondary btn-sm">← Return to Booking Site</a>
+      </div>
+    </div>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

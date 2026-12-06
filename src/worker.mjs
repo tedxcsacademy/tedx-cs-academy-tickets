@@ -996,8 +996,8 @@ export default {
         if (!ticket) return json({ error: 'Ticket not found.' }, 404);
 
         const event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
-        const qrPayload = `TEDXCSA|${ticket.ticket_id}|${ticket.signature}`;
-        const qrDataUrl = generateQrDataUrl(qrPayload);
+        const qrPayload = ticket.status === 'VERIFIED' ? `TEDXCSA|${ticket.ticket_id}|${ticket.signature}` : '';
+        const qrDataUrl = ticket.status === 'VERIFIED' ? generateQrDataUrl(qrPayload) : '';
 
         return json({ ticket, event, qrPayload, qrDataUrl });
       }
