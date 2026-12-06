@@ -2197,3 +2197,148 @@ table.data-table tr:hover td {
     font-size: 1.45rem;
   }
 }
+
+/* ============================================================
+   FEATURED SPEAKERS GRID & POSTER LIGHTBOX
+   ============================================================ */
+.speakers-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.speaker-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(175deg, rgba(22, 22, 29, 0.96), rgba(10, 10, 14, 0.99));
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  overflow: hidden;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, box-shadow 0.35s ease, opacity 0.65s ease;
+}
+
+.speaker-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(235, 0, 40, 0.55);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.6), 0 0 30px rgba(235, 0, 40, 0.14);
+}
+
+.speaker-photo-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 4.4;
+  background: #060608;
+  overflow: hidden;
+}
+
+.speaker-photo-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(10, 10, 14, 0.98) 2%, rgba(10, 10, 14, 0.25) 36%, transparent 65%);
+  pointer-events: none;
+}
+
+.speaker-photo-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 35%, rgba(235, 0, 40, 0.22), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.speaker-card:hover .speaker-photo-wrap::before {
+  opacity: 1;
+}
+
+.speaker-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.speaker-card:hover .speaker-photo {
+  transform: scale(1.045);
+}
+
+.speaker-body {
+  padding: 6px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  position: relative;
+  z-index: 2;
+}
+
+.speaker-role {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(235, 0, 40, 0.14);
+  border: 1px solid rgba(235, 0, 40, 0.35);
+  color: #ff6b84;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.speaker-name {
+  margin: 0 0 8px;
+  font-size: 1.24rem;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.speaker-bio {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.speaker-poster-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: #e4e4ec;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: all 0.2s ease;
+}
+
+.speaker-poster-btn:hover {
+  background: rgba(235, 0, 40, 0.16);
+  border-color: rgba(235, 0, 40, 0.45);
+  color: #ffffff;
+}
+
+@media (max-width: 1120px) {
+  .speakers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .speakers-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}

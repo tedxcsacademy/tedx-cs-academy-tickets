@@ -1227,7 +1227,7 @@ window.BookingApp = (() => {
       setTimeout(finishIntro, 1850);
     }
 
-    const revealTargets = document.querySelectorAll('.section, .venue-card, .booking-panel, .faq-item');
+    const revealTargets = document.querySelectorAll('.reveal-on-scroll, .section, .speaker-card, .venue-card, .booking-panel, .faq-item');
     revealTargets.forEach((el) => el.classList.add('reveal-on-scroll'));
 
     if ('IntersectionObserver' in window) {
@@ -1240,12 +1240,25 @@ window.BookingApp = (() => {
             }
           }
         },
-        { threshold: 0.08, rootMargin: '0px 0px -30px 0px' }
+        { threshold: 0.02, rootMargin: '0px 0px -10px 0px' }
       );
       revealTargets.forEach((el) => io.observe(el));
     } else {
       revealTargets.forEach((el) => el.classList.add('is-revealed'));
     }
+  }
+
+  function openSpeakerPoster(name, src) {
+    const modal = document.getElementById('speaker-poster-modal');
+    const title = document.getElementById('speaker-poster-title');
+    const img = document.getElementById('speaker-poster-img');
+    if (title) title.textContent = name || 'Speaker Poster';
+    if (img) img.src = src;
+    if (modal) modal.classList.add('open');
+  }
+
+  function closeSpeakerPoster() {
+    document.getElementById('speaker-poster-modal')?.classList.remove('open');
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -1263,6 +1276,8 @@ window.BookingApp = (() => {
     setQrMode,
     copyBankField,
     submitBooking,
-    resetBooking
+    resetBooking,
+    openSpeakerPoster,
+    closeSpeakerPoster
   };
 })();
