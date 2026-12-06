@@ -189,11 +189,14 @@ app.get('/api/upi-qr', async (req, res) => {
     const bank = getSetting('bank');
     const event = getSetting('event');
     const amount = Number(req.query.amount || 0);
-    const note = sanitizeText(req.query.note || `${event.brandMain}${event.brandSup} ${event.chapterLine1}`, 60);
+    const reqPa = sanitizeText(req.query.pa || '', 120);
+    const pa = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(reqPa) ? reqPa : bank.upiId || 'kratheesh2021-1@okaxis';
+    const pn = sanitizeText(req.query.pn || bank.accountName || 'TEDx CS Academy Coimbatore Youth', 80);
+    const note = sanitizeText(req.query.note || `${event.brandMain}${event.brandSup} ${event.chapterLine1} Youth`, 60);
 
     const upiParams = new URLSearchParams({
-      pa: bank.upiId || 'tedxcsacademy@hdfcbank',
-      pn: bank.accountName || 'TEDx CS Academy',
+      pa,
+      pn,
       cu: 'INR',
       tn: note
     });

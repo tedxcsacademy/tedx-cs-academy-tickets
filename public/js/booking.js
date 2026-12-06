@@ -13,6 +13,9 @@ window.BookingApp = (() => {
   let qrMode = 'dynamic';
   let screenshotFile = null;
   let countdownInterval = null;
+  let lockedBaseTotal = null;
+  let lockedPaiseOffset = null;
+  let lockedPayableAmount = null;
 
   const CATEGORY_OPTIONS = [
     'CS Academy Student',
@@ -444,6 +447,9 @@ window.BookingApp = (() => {
 
     qtySelect.addEventListener('change', () => {
       quantity = Number(qtySelect.value) || 1;
+      lockedPayableAmount = null;
+      lockedBaseTotal = null;
+      lockedPaiseOffset = null;
       updateStep1Summary();
     });
 
@@ -757,19 +763,69 @@ window.BookingApp = (() => {
     if (validateStep2()) goStep(3);
   }
 
+  async function assignUniquePaiseAmount(baseTotal) {
+    if (lockedBaseTotal === baseTotal && lockedPayableAmount && lockedPaiseOffset) {
+      return { amount: lockedPayableAmount, paise: lockedPaiseOffset };
+    }
+
+    const taken = new Set();
+    try {
+      const { data: takenArr } = await SB.client.rpc('get_taken_paise', { p_base_amount: baseTotal });
+      if (Array.isArray(takenArr)) {
+        for (const p of takenArr) taken.add(Number(p));
+      }
+    } catch {
+      // ignore fallback to random unique paise
+    }
+
+    const candidates = [];
+    for (let p = 1; p <= 99; p++) {
+      if (!taken.has(p)) candidates.push(p);
+    }
+    const pool = candidates.length > 0 ? candidates : Array.from({ length: 99 }, (_, i) => i + 1);
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+    lockedBaseTotal = baseTotal;
+    lockedPaiseOffset = chosen;
+    lockedPayableAmount = Number((baseTotal + chosen / 100).toFixed(2));
+    return { amount: lockedPayableAmount, paise: chosen };
+  }
+
   async function renderPaymentStep() {
     const tier = getSelectedTier();
-    const total = Number(tier.price) * quantity;
+    const baseTotal = Number(tier.price) * quantity;
+    const { amount: payable, paise } = await assignUniquePaiseAmount(baseTotal);
     const bank = config.bank || {};
     const outroom = config.outroom || {};
 
-    document.getElementById('pay-amount-display').textContent = formatINR(total);
+    document.getElementById('pay-amount-display').textContent = formatINR(payable);
+    const paiseBadge = document.getElementById('pay-paise-badge');
+    if (paiseBadge) {
+      paiseBadge.textContent = `● Unique Auto-Match Code: .${String(paise).padStart(2, '0')} paise`;
+    }
+    const paiseSub = document.getElementById('pay-paise-sub');
+    if (paiseSub) {
+      paiseSub.textContent = `Base ${formatINR(baseTotal)} + ₹0.${String(paise).padStart(2, '0')} unique identifier (no UTR needed)`;
+    }
+
     document.getElementById('pay-instructions').textContent = bank.instructions || '';
-    document.getElementById('bk-acc-name').textContent = bank.accountName || '—';
-    document.getElementById('bk-bank-name').textContent = `${bank.bankName || '—'}${bank.branch ? ` • ${bank.branch}` : ''}`;
-    document.getElementById('bk-acc-num').textContent = bank.accountNumber || '—';
-    document.getElementById('bk-ifsc').textContent = bank.ifsc || '—';
-    document.getElementById('bk-upi').textContent = bank.upiId || '—';
+    document.getElementById('bk-upi').textContent = bank.upiId || 'kratheesh2021-1@okaxis';
+
+    const toggleBankRow = (rowId, valId, value) => {
+      const row = document.getElementById(rowId);
+      const valEl = document.getElementById(valId);
+      const clean = String(value || '').trim();
+      if (row) row.style.display = clean ? 'flex' : 'none';
+      if (valEl && clean) valEl.textContent = clean;
+    };
+    toggleBankRow('bk-row-accname', 'bk-acc-name', bank.accountName);
+    toggleBankRow(
+      'bk-row-bank',
+      'bk-bank-name',
+      bank.bankName ? `${bank.bankName}${bank.branch ? ` • ${bank.branch}` : ''}` : ''
+    );
+    toggleBankRow('bk-row-accnum', 'bk-acc-num', bank.accountNumber);
+    toggleBankRow('bk-row-ifsc', 'bk-ifsc', bank.ifsc);
 
     const outBox = document.getElementById('outroom-pay-box');
     const outLink = document.getElementById('outroom-pay-link');
@@ -790,13 +846,15 @@ window.BookingApp = (() => {
       customBtn.style.display = 'none';
       qrMode = 'dynamic';
     }
-    await updateQrDisplay(total);
+    await updateQrDisplay(payable);
   }
 
   async function setQrMode(mode) {
     qrMode = mode;
     const tier = getSelectedTier();
-    await updateQrDisplay(Number(tier.price) * quantity);
+    const baseTotal = Number(tier.price) * quantity;
+    const { amount: payable } = await assignUniquePaiseAmount(baseTotal);
+    await updateQrDisplay(payable);
   }
 
   async function updateQrDisplay(total) {
@@ -805,11 +863,26 @@ window.BookingApp = (() => {
     const caption = document.getElementById('qr-caption');
     const btnCustom = document.getElementById('btn-qr-custom');
     const btnDyn = document.getElementById('btn-qr-dynamic');
+    const deepLinkEl = document.getElementById('upi-deep-link');
+    const upiId = bank.upiId || 'kratheesh2021-1@okaxis';
 
     btnCustom.classList.toggle('btn-primary', qrMode === 'custom');
     btnCustom.classList.toggle('btn-secondary', qrMode !== 'custom');
     btnDyn.classList.toggle('btn-primary', qrMode === 'dynamic');
     btnDyn.classList.toggle('btn-secondary', qrMode !== 'dynamic');
+
+    const upiParams = new URLSearchParams({
+      pa: upiId,
+      pn: bank.accountName || 'TEDx CS Academy Coimbatore Youth',
+      cu: 'INR',
+      tn: `TEDx CSA Youth ${quantity}x`,
+      am: Number(total).toFixed(2)
+    });
+    const fallbackUpiUri = `upi://pay?${upiParams.toString()}`;
+    if (deepLinkEl) {
+      deepLinkEl.href = fallbackUpiUri;
+      deepLinkEl.textContent = `Pay ${formatINR(total)} via UPI App →`;
+    }
 
     if (qrMode === 'custom' && bank.customQrUrl) {
       img.src = bank.customQrUrl;
@@ -818,13 +891,16 @@ window.BookingApp = (() => {
     }
 
     try {
-      const note = `TEDx CSA ${quantity}x ${getSelectedTier()?.id || 'pass'}`;
-      const res = await fetch(`/api/upi-qr?amount=${encodeURIComponent(total)}&note=${encodeURIComponent(note)}`);
+      const note = `TEDx CSA Youth ${quantity}x ${getSelectedTier()?.id || 'pass'}`;
+      const res = await fetch(
+        `/api/upi-qr?amount=${encodeURIComponent(Number(total).toFixed(2))}&pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}&note=${encodeURIComponent(note)}`
+      );
       const data = await res.json();
       img.src = data.dataUrl;
-      caption.textContent = `Exact UPI QR (${formatINR(total)}) • ${bank.upiId}`;
+      if (deepLinkEl && data.upiUri) deepLinkEl.href = data.upiUri;
+      caption.textContent = `Scan & Pay Exact ${formatINR(total)} • ${upiId}`;
     } catch {
-      caption.textContent = 'Use UPI ID or Bank Account details below';
+      caption.textContent = `Pay ${formatINR(total)} to ${upiId}`;
     }
   }
 
@@ -886,13 +962,13 @@ window.BookingApp = (() => {
       return;
     }
 
-    const utr = document.getElementById('pay-utr').value.trim();
+    const rawUtr = document.getElementById('pay-utr').value.trim();
     const method = document.getElementById('pay-method').value;
     const payDate = document.getElementById('pay-date').value;
     const payNote = document.getElementById('pay-note').value.trim();
 
-    if (!utr || utr.length < 4) {
-      toast('Please enter your UTR / Transaction Reference Number.');
+    if (rawUtr && rawUtr.length < 4) {
+      toast('If entering a UTR / Transaction ID, please enter at least 4 characters (or leave blank for unique-paise auto-match).');
       return;
     }
 
@@ -942,7 +1018,12 @@ window.BookingApp = (() => {
 
       const bookingRef = `TEDX-BK-${SB.generateCode(6)}`;
       const unitPrice = Number(tier.price);
-      const totalAmount = unitPrice * attendeesDraft.length;
+      const baseTotal = unitPrice * attendeesDraft.length;
+      const { amount: totalAmount, paise: usedPaise } = await assignUniquePaiseAmount(baseTotal);
+      const utr = rawUtr || `PAISE-${String(usedPaise).padStart(2, '0')}-${bookingRef}`;
+      const combinedNote = payNote
+        ? `${payNote} • Exact Paid: ${formatINR(totalAmount)}`
+        : `Exact Paid: ${formatINR(totalAmount)} (Unique .${String(usedPaise).padStart(2, '0')}p)`;
       const primary = attendeesDraft[0];
 
       // 2. Insert booking into Supabase Postgres
@@ -961,10 +1042,10 @@ window.BookingApp = (() => {
           quantity: attendeesDraft.length,
           total_amount: totalAmount,
           payment_method: method,
-          payment_provider: method.includes('Outroom') ? 'OUTROOM' : 'DIRECT',
+          payment_provider: method.includes('Outroom') ? 'OUTROOM' : rawUtr ? 'DIRECT' : 'PAISE_MATCH',
           utr_number: utr,
           payment_date: payDate,
-          payment_note: payNote,
+          payment_note: combinedNote,
           screenshot_path: screenshotPath,
           status: 'PENDING_VERIFICATION'
         })
@@ -1041,6 +1122,9 @@ window.BookingApp = (() => {
       });
 
       toast('Booking submitted! Your E-Ticket & Barcode pass is ready.', 'success');
+      lockedPayableAmount = null;
+      lockedBaseTotal = null;
+      lockedPaiseOffset = null;
       config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
@@ -1096,6 +1180,9 @@ window.BookingApp = (() => {
     attendeesDraft = [];
     quantity = 1;
     screenshotFile = null;
+    lockedPayableAmount = null;
+    lockedBaseTotal = null;
+    lockedPaiseOffset = null;
     document.getElementById('step1-qty').value = '1';
     document.getElementById('pay-utr').value = '';
     document.getElementById('pay-note').value = '';
@@ -1118,7 +1205,51 @@ window.BookingApp = (() => {
     });
   }
 
+  function initIntroAndMotion() {
+    const intro = document.getElementById('tedx-intro');
+    const skipBtn = document.getElementById('skip-intro-btn');
+    let closed = false;
+
+    const finishIntro = () => {
+      if (closed) return;
+      closed = true;
+      if (intro) intro.classList.add('is-leaving');
+      document.body.classList.add('intro-ready');
+      setTimeout(() => {
+        if (intro) intro.style.display = 'none';
+      }, 650);
+    };
+
+    if (!intro || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishIntro();
+    } else {
+      if (skipBtn) skipBtn.addEventListener('click', finishIntro);
+      setTimeout(finishIntro, 1850);
+    }
+
+    const revealTargets = document.querySelectorAll('.section, .venue-card, .booking-panel, .faq-item');
+    revealTargets.forEach((el) => el.classList.add('reveal-on-scroll'));
+
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-revealed');
+              io.unobserve(entry.target);
+            }
+          }
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -30px 0px' }
+      );
+      revealTargets.forEach((el) => io.observe(el));
+    } else {
+      revealTargets.forEach((el) => el.classList.add('is-revealed'));
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    initIntroAndMotion();
     initFaqAccordion();
     init();
   });

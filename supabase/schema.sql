@@ -21,9 +21,9 @@ create table if not exists public.bookings (
   primary_phone text not null,
   tier_id text not null,
   tier_name text not null,
-  unit_price integer not null check (unit_price >= 0),
+  unit_price numeric(10,2) not null check (unit_price >= 0),
   quantity integer not null check (quantity between 1 and 5),
-  total_amount integer not null check (total_amount >= 0),
+  total_amount numeric(10,2) not null check (total_amount >= 0),
   payment_method text not null default 'UPI',
   payment_provider text not null default 'DIRECT',
   utr_number text not null,
@@ -245,7 +245,7 @@ using (
   lower(coalesce((select auth.jwt()) ->> 'email', '')) = 'tedxcsacademy@gmail.com'
 );
 
--- 5. Public Seat Count RPC (exposes aggregate counts only, never PII)
+-- 5. Public Seat Count & Collision-Free Unique Paise RPCs (exposes counts/offsets only, never PII)
 create or replace function public.get_tier_counts()
 returns table(tier_id text, booked_count bigint)
 language sql
@@ -257,6 +257,25 @@ as $$
   where t.status in ('PENDING_VERIFICATION', 'VERIFIED')
   group by t.tier_id;
 $$;
+
+create or replace function public.get_taken_paise(p_base_amount numeric)
+returns integer[]
+language sql
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    array_agg(distinct (round((b.total_amount - floor(b.total_amount)) * 100))::integer),
+    '{}'::integer[]
+  )
+  from public.bookings b
+  where b.status = 'PENDING_VERIFICATION'
+    and floor(b.total_amount) = floor(p_base_amount)
+    and b.created_at >= now() - interval '48 hours'
+    and round((b.total_amount - floor(b.total_amount)) * 100) between 1 and 99;
+$$;
+
+grant execute on function public.get_taken_paise(numeric) to anon, authenticated;
 
 grant execute on function public.get_tier_counts() to anon, authenticated;
 
@@ -306,6 +325,7 @@ values
     "brandSup": "x",
     "chapterLine1": "CS Academy",
     "chapterLine2": "Coimbatore",
+    "chapterYouth": "Youth",
     "themeTitle": "What If?",
     "themeSubtitle": "The questions that change everything",
     "dateDisplay": "Friday, December 18, 2026",
@@ -319,20 +339,20 @@ values
     "contactPhone": "",
     "totalCapacity": 100,
     "requireManualVerification": true,
-    "disclaimer": "This independent TEDx event is operated under license from TED."
+    "disclaimer": "This independent TEDxYouth event is operated under license from TED."
   }'::jsonb
 ),
 (
   'bank',
   '{
-    "accountName": "TEDx CS Academy Coimbatore",
-    "bankName": "HDFC Bank (Update in Admin Settings)",
-    "accountNumber": "50200012345678",
-    "ifsc": "HDFC0000123",
-    "branch": "Coimbatore Main",
-    "upiId": "tedxcsacademy@hdfcbank",
+    "accountName": "TEDx CS Academy Coimbatore Youth",
+    "bankName": "",
+    "accountNumber": "",
+    "ifsc": "",
+    "branch": "",
+    "upiId": "kratheesh2021-1@okaxis",
     "customQrPath": "",
-    "instructions": "Scan the UPI QR code or transfer the exact total via NEFT/IMPS/UPI to the bank details shown. Submit your 12-digit UTR / Transaction Reference ID and payment screenshot below."
+    "instructions": "Scan the UPI QR code or tap Pay via UPI App to transfer the exact amount shown (including the unique paise). Those unique paise identify your booking automatically — UTR entry is optional."
   }'::jsonb
 ),
 (

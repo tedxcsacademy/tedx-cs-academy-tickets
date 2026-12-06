@@ -430,11 +430,11 @@ window.AdminApp = (() => {
     document.getElementById('modal-title').textContent = '⚡ Bulk Auto-Verify Bank Statement / SMS';
     document.getElementById('modal-body').innerHTML = `
       <p style="margin:0 0 12px;font-size:0.86rem;color:var(--text-secondary);">
-        Ask the bank account holder to copy-paste their bank statement rows (CSV/text) or forwarded SMS credit alerts below. We will automatically match every pending booking's <strong>UTR</strong> (${pending.length} pending).
+        Paste bank statement rows (CSV/text) or forwarded SMS/email credit alerts below. Matches every pending booking by <strong>UTR</strong> or <strong>Unique Paise Amount</strong> (e.g. 1199.42) (${pending.length} pending).
       </p>
       <textarea id="bulk-stmt-text" class="textarea" rows="7" placeholder="Paste bank statement CSV, passbook lines, or UPI SMS alerts here..."></textarea>
       <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.scanBulkStatement()">Find Matching UTRs</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.scanBulkStatement()">Find Matching UTRs / Amounts</button>
       </div>
       <div id="bulk-match-results" style="margin-top:16px;"></div>
     `;
@@ -442,7 +442,9 @@ window.AdminApp = (() => {
   }
 
   function scanBulkStatement() {
-    const text = (document.getElementById('bulk-stmt-text').value || '').toUpperCase();
+    const raw = document.getElementById('bulk-stmt-text').value || '';
+    const text = raw.toUpperCase();
+    const compactText = raw.replace(/,/g, '');
     const out = document.getElementById('bulk-match-results');
     if (!text.trim()) {
       out.innerHTML = '<div style="color:#fca5a5;font-size:0.85rem;">Paste bank statement or SMS text first.</div>';
@@ -452,11 +454,20 @@ window.AdminApp = (() => {
     const pending = (dashboardData?.bookings || []).filter((b) => b.status === 'PENDING_VERIFICATION');
     const matched = pending.filter((b) => {
       const utr = (b.utr_number || '').trim().toUpperCase();
-      return utr.length >= 6 && text.includes(utr);
+      if (utr.length >= 6 && !utr.startsWith('PAISE-') && text.includes(utr)) return true;
+
+      const amt = Number(b.total_amount || 0);
+      const hasPaise = Math.round(amt * 100) % 100 !== 0;
+      if (hasPaise) {
+        const dec = amt.toFixed(2);
+        const amtRegex = new RegExp(`(^|[^0-9])${dec.replace('.', '\\.')}([^0-9]|$)`);
+        if (amtRegex.test(compactText)) return true;
+      }
+      return false;
     });
 
     if (matched.length === 0) {
-      out.innerHTML = '<div style="color:var(--amber);font-size:0.86rem;">No pending UTR numbers matched this text.</div>';
+      out.innerHTML = '<div style="color:var(--amber);font-size:0.86rem;">No pending UTRs or unique paise amounts matched this text.</div>';
       return;
     }
 

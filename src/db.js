@@ -100,6 +100,7 @@ const DEFAULT_CONFIG = {
     brandSup: 'x',
     chapterLine1: 'CS Academy',
     chapterLine2: 'Coimbatore',
+    chapterYouth: 'Youth',
     themeTitle: 'What If?',
     themeSubtitle: 'The questions that change everything',
     dateDisplay: 'Friday, December 18, 2026',
@@ -113,18 +114,18 @@ const DEFAULT_CONFIG = {
     contactPhone: '',
     totalCapacity: 100,
     requireManualVerification: true,
-    disclaimer: 'This independent TEDx event is operated under license from TED.'
+    disclaimer: 'This independent TEDxYouth event is operated under license from TED.'
   },
   bank: {
-    accountName: 'TEDx CS Academy Coimbatore',
-    bankName: 'HDFC Bank (Update in Admin Settings)',
-    accountNumber: '50200012345678',
-    ifsc: 'HDFC0000123',
-    branch: 'Coimbatore Main',
-    upiId: 'tedxcsacademy@hdfcbank',
+    accountName: 'TEDx CS Academy Coimbatore Youth',
+    bankName: '',
+    accountNumber: '',
+    ifsc: '',
+    branch: '',
+    upiId: 'kratheesh2021-1@okaxis',
     customQrPath: '',
     instructions:
-      'Scan the UPI QR code or transfer the exact total via NEFT/IMPS/UPI to the bank details shown. Submit your 12-digit UTR / Transaction Reference ID and payment screenshot below.'
+      'Scan the UPI QR code or tap Pay via UPI App to transfer the exact amount shown (including the unique paise). Those unique paise identify your booking automatically — UTR entry is optional.'
   },
   tiers: [
     {

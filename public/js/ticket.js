@@ -322,27 +322,26 @@ window.TicketApp = (() => {
     ctx.fillStyle = '#EB0028';
     ctx.fillRect(0, 170, 1600, 6);
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 58px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(ev.brandMain || 'TED', 64, 108);
-    const tedWidth = ctx.measureText(ev.brandMain || 'TED').width;
     ctx.fillStyle = '#EB0028';
-    ctx.font = '900 40px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(ev.brandSup || 'x', 64 + tedWidth + 2, 82);
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(235, 58);
-    ctx.lineTo(235, 118);
-    ctx.stroke();
+    ctx.font = '900 44px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillText(ev.brandMain || 'TED', 64, 62);
+    const tedWidth = ctx.measureText(ev.brandMain || 'TED').width;
+    ctx.font = '900 30px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillText(ev.brandSup || 'x', 64 + tedWidth + 2, 44);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 28px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(ev.chapterLine1 || 'CS Academy', 260, 86);
-    ctx.fillStyle = '#B4B4C0';
-    ctx.font = '600 19px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText((ev.chapterLine2 || 'Coimbatore').toUpperCase(), 260, 116);
+    ctx.font = '400 26px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillText(ev.chapterLine1 || 'CS Academy', 64, 102);
+
+    const cityStr = `${ev.chapterLine2 || 'Coimbatore'} `;
+    ctx.font = '400 26px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillText(cityStr, 64, 136);
+    const cityW = ctx.measureText(cityStr).width;
+    const youthText = ev.chapterYouth !== undefined ? ev.chapterYouth : 'Youth';
+    if (youthText) {
+      ctx.font = '800 26px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.fillText(youthText, 64 + cityW, 136);
+    }
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FF657F';

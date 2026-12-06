@@ -6,6 +6,7 @@ const DEFAULT_CONFIG = {
     brandSup: 'x',
     chapterLine1: 'CS Academy',
     chapterLine2: 'Coimbatore',
+    chapterYouth: 'Youth',
     themeTitle: 'What If?',
     themeSubtitle: 'The questions that change everything',
     dateDisplay: 'Friday, December 18, 2026',
@@ -19,18 +20,18 @@ const DEFAULT_CONFIG = {
     contactPhone: '',
     totalCapacity: 100,
     requireManualVerification: true,
-    disclaimer: 'This independent TEDx event is operated under license from TED.'
+    disclaimer: 'This independent TEDxYouth event is operated under license from TED.'
   },
   bank: {
-    accountName: 'TEDx CS Academy Coimbatore',
-    bankName: 'HDFC Bank (Update in Admin Settings)',
-    accountNumber: '50200012345678',
-    ifsc: 'HDFC0000123',
-    branch: 'Coimbatore Main',
-    upiId: 'tedxcsacademy@hdfcbank',
+    accountName: 'TEDx CS Academy Coimbatore Youth',
+    bankName: '',
+    accountNumber: '',
+    ifsc: '',
+    branch: '',
+    upiId: 'kratheesh2021-1@okaxis',
     customQrPath: '',
     instructions:
-      'Scan the UPI QR code or transfer the exact total via NEFT/IMPS/UPI to the bank details shown. Submit your 12-digit UTR / Transaction Reference ID and payment screenshot below.'
+      'Scan the UPI QR code or tap Pay via UPI App to transfer the exact amount shown (including the unique paise). Those unique paise identify your booking automatically — UTR entry is optional.'
   },
   tiers: [
     {
@@ -521,8 +522,8 @@ export default {
         const amount = Number(body.amount || 0);
         const rawText = sanitizeText(body.rawText || '', 2000);
 
-        if (!utr || utr.length < 6) {
-          return json({ error: 'Missing valid UTR / reference number.' }, 400);
+        if (!utr && (!amount || amount <= 0)) {
+          return json({ error: 'Missing valid UTR / reference number or exact credited amount.' }, 400);
         }
 
         const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
@@ -538,39 +539,63 @@ export default {
           Prefer: 'return=representation'
         };
 
-        const findRes = await fetch(
-          `${sbUrl}/rest/v1/bookings?utr_number=ilike.${encodeURIComponent(utr)}&status=eq.PENDING_VERIFICATION&limit=1`,
-          { headers: sbHeaders }
-        );
-        const found = await findRes.json();
-        const target = Array.isArray(found) ? found[0] : null;
+        let target = null;
+        let matchedBy = 'utr';
 
-        if (!target) {
-          return json({ ok: true, matched: false, utr, message: 'No pending booking found with this UTR.' });
+        if (utr && utr.length >= 6) {
+          const findRes = await fetch(
+            `${sbUrl}/rest/v1/bookings?utr_number=ilike.${encodeURIComponent(utr)}&status=eq.PENDING_VERIFICATION&limit=1`,
+            { headers: sbHeaders }
+          );
+          const found = await findRes.json();
+          target = Array.isArray(found) ? found[0] : null;
         }
 
-        if (amount > 0 && Math.round(amount) !== Number(target.total_amount)) {
+        // Fallback / UTR-free matching by unique paise amount (e.g. 1199.37 -> 37 paise != 00)
+        const hasUniquePaise = amount > 0 && Math.round(amount * 100) % 100 !== 0;
+        if (!target && hasUniquePaise) {
+          const amtStr = amount.toFixed(2);
+          const findByAmt = await fetch(
+            `${sbUrl}/rest/v1/bookings?status=eq.PENDING_VERIFICATION&total_amount=eq.${encodeURIComponent(amtStr)}&order=id.desc&limit=2`,
+            { headers: sbHeaders }
+          );
+          const amtFound = await findByAmt.json();
+          if (Array.isArray(amtFound) && amtFound.length === 1) {
+            target = amtFound[0];
+            matchedBy = 'unique_paise';
+          }
+        }
+
+        if (!target) {
+          return json({ ok: true, matched: false, utr, amount, message: 'No pending booking matched this UTR or unique paise amount.' });
+        }
+
+        if (amount > 0 && Math.abs(amount - Number(target.total_amount)) > 0.015) {
           return json(
             {
               ok: false,
               matched: false,
               bookingRef: target.booking_ref,
-              error: `Amount mismatch: bank credited ₹${amount}, booking expects ₹${target.total_amount}.`
+              error: `Amount mismatch: bank credited ₹${amount.toFixed(2)}, booking expects ₹${Number(target.total_amount).toFixed(2)}.`
             },
             409
           );
         }
 
         const now = new Date().toISOString();
+        const patchBody = {
+          status: 'VERIFIED',
+          payment_provider: matchedBy === 'unique_paise' ? 'BANK_PAISE_AUTO' : 'BANK_EMAIL_AUTO',
+          verified_by: 'bank-auto-verifier',
+          verified_at: now
+        };
+        if (utr && String(target.utr_number || '').startsWith('PAISE-')) {
+          patchBody.utr_number = utr;
+        }
         await fetch(`${sbUrl}/rest/v1/bookings?id=eq.${target.id}`, {
           method: 'PATCH',
           headers: sbHeaders,
-          body: JSON.stringify({
-            status: 'VERIFIED',
-            payment_provider: 'BANK_EMAIL_AUTO',
-            verified_by: 'bank-auto-verifier',
-            verified_at: now
-          })
+          body: JSON.stringify(patchBody)
         });
 
         await fetch(`${sbUrl}/rest/v1/tickets?booking_id=eq.${target.id}`, {
@@ -586,11 +611,11 @@ export default {
             action: 'BANK_AUTO_VERIFIED',
             actor: 'bank-email-script',
             target_id: target.booking_ref,
-            details: { utr, amount, snippet: rawText.slice(0, 140) }
+            details: { matchedBy, utr, amount, snippet: rawText.slice(0, 140) }
           })
         });
 
-        return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED' });
+        return json({ ok: true, matched: true, matchedBy, bookingRef: target.booking_ref, status: 'VERIFIED' });
       }
 
       await ensureDefaults(env);
@@ -627,11 +652,14 @@ export default {
         const bank = await getSetting(db, 'bank', DEFAULT_CONFIG.bank);
         const event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
         const amount = Number(url.searchParams.get('amount') || 0);
-        const note = sanitizeText(url.searchParams.get('note') || `${event.brandMain}${event.brandSup} ${event.chapterLine1}`, 60);
+        const reqPa = sanitizeText(url.searchParams.get('pa') || '', 120);
+        const pa = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(reqPa) ? reqPa : bank.upiId || 'kratheesh2021-1@okaxis';
+        const pn = sanitizeText(url.searchParams.get('pn') || bank.accountName || 'TEDx CS Academy Coimbatore Youth', 80);
+        const note = sanitizeText(url.searchParams.get('note') || `${event.brandMain}${event.brandSup} ${event.chapterLine1} Youth`, 60);
 
         const upiParams = new URLSearchParams({
-          pa: bank.upiId || 'tedxcsacademy@hdfcbank',
-          pn: bank.accountName || 'TEDx CS Academy',
+          pa,
+          pn,
           cu: 'INR',
           tn: note
         });

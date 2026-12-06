@@ -3,13 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TEDx CS Academy Coimbatore — Official Ticket Booking</title>
+  <title>TEDx CS Academy Coimbatore Youth — Official Ticket Booking</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
+  <!-- CINEMATIC OPENING ZOOM-IN TRANSITION -->
+  <div id="tedx-intro" class="tedx-intro" role="presentation" aria-hidden="true">
+    <div class="tedx-intro-glow"></div>
+    <div class="tedx-intro-rings"></div>
+    <div class="tedx-intro-content">
+      <div class="tedx-intro-lockup">
+        <span class="tedx-wordmark">
+          <span class="ted">TED</span><span class="x-sup">x</span>
+        </span>
+        <span class="tedx-chapter">
+          <span class="line1">CS Academy</span>
+          <span class="line2">Coimbatore <strong class="youth-word">Youth</strong></span>
+        </span>
+      </div>
+      <div class="tedx-intro-bar"></div>
+      <div class="tedx-intro-theme">What If? &bull; 2026 Edition</div>
+    </div>
+    <button type="button" class="tedx-intro-skip" id="skip-intro-btn">Skip Intro →</button>
+  </div>
   <header class="navbar">
     <div class="navbar-inner">
       <a href="/" id="nav-brand"></a>
@@ -39,7 +58,7 @@
     </svg>
 
     <div class="container hero-grid">
-      <div>
+      <div class="hero-stagger">
         <div class="eyebrow">
           <span class="eyebrow-dot"></span>
           <span id="hero-theme-pill">2026 EDITION • OFFICIAL TICKETING</span>
@@ -79,7 +98,7 @@
         </div>
       </div>
 
-      <div class="hero-card">
+      <div class="hero-card hero-stagger d2">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
           <span style="font-size:0.78rem;font-weight:800;letter-spacing:0.08em;color:var(--text-muted);text-transform:uppercase;">Countdown to Doors Open</span>
           <span class="status-pill status-VERIFIED" id="hero-sale-pill" style="font-size:0.68rem;">Registration Live</span>
@@ -237,9 +256,17 @@
             <div class="payment-grid">
               <!-- Bank & QR Column -->
               <div class="bank-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <span class="tier-badge" style="margin:0;">STEP A • PAY EXACT AMOUNT</span>
-                  <span style="font-size:1.5rem;font-weight:900;color:var(--ted-red);" id="pay-amount-display">₹0</span>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                  <div>
+                    <span class="tier-badge" style="margin:0 0 6px;">STEP A • PAY EXACT AMOUNT</span>
+                    <div id="pay-paise-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.38);color:#6ee7b7;font-size:0.74rem;font-weight:800;">
+                      ● Unique Auto-Match Code Active
+                    </div>
+                  </div>
+                  <div style="text-align:right;">
+                    <span style="font-size:1.65rem;font-weight:900;color:var(--ted-red);font-family:var(--font-mono);" id="pay-amount-display">₹0</span>
+                    <div style="font-size:0.72rem;color:var(--text-muted);" id="pay-paise-sub">Includes unique paise for UTR-free verification</div>
+                  </div>
                 </div>
                 <div id="outroom-pay-box" style="display:none;margin:14px 0;padding:16px;border-radius:14px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.32);">
                   <div style="font-size:0.76rem;font-weight:800;letter-spacing:0.08em;color:#34d399;text-transform:uppercase;">INSTANT AUTO-VERIFIED CHECKOUT</div>
@@ -260,36 +287,39 @@
                       <span style="font-size:0.75rem;font-weight:800;color:#111;" id="qr-caption">Scan with GPay / PhonePe / Paytm / BHIM</span>
                     </div>
                   </div>
+                  <div style="margin-top:10px;">
+                    <a id="upi-deep-link" href="#" class="btn btn-primary btn-sm" style="width:100%;max-width:300px;">Pay Exact Amount via UPI App →</a>
+                  </div>
                 </div>
 
-                <div style="margin-top:8px;">
-                  <div class="bank-row">
+                <div style="margin-top:14px;">
+                  <div class="bank-row" id="bk-row-upi">
+                    <span class="bank-key">UPI ID</span>
+                    <span class="bank-val">
+                      <span id="bk-upi">—</span>
+                      <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('upiId')">Copy</button>
+                    </span>
+                  </div>
+                  <div class="bank-row" id="bk-row-accname">
                     <span class="bank-key">Account Holder</span>
                     <span class="bank-val"><span id="bk-acc-name">—</span></span>
                   </div>
-                  <div class="bank-row">
+                  <div class="bank-row" id="bk-row-bank">
                     <span class="bank-key">Bank &amp; Branch</span>
                     <span class="bank-val"><span id="bk-bank-name">—</span></span>
                   </div>
-                  <div class="bank-row">
+                  <div class="bank-row" id="bk-row-accnum">
                     <span class="bank-key">Account Number</span>
                     <span class="bank-val">
                       <span id="bk-acc-num">—</span>
                       <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('accountNumber')">Copy</button>
                     </span>
                   </div>
-                  <div class="bank-row">
+                  <div class="bank-row" id="bk-row-ifsc">
                     <span class="bank-key">IFSC Code</span>
                     <span class="bank-val">
                       <span id="bk-ifsc">—</span>
                       <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('ifsc')">Copy</button>
-                    </span>
-                  </div>
-                  <div class="bank-row">
-                    <span class="bank-key">UPI ID</span>
-                    <span class="bank-val">
-                      <span id="bk-upi">—</span>
-                      <button type="button" class="copy-btn" onclick="window.BookingApp.copyBankField('upiId')">Copy</button>
                     </span>
                   </div>
                 </div>
@@ -297,10 +327,10 @@
 
               <!-- Payment Proof Form Column -->
               <div class="bank-card">
-                <span class="tier-badge" style="margin:0 0 12px;">STEP B • SUBMIT PAYMENT PROOF</span>
-                <h3 style="margin:0 0 6px;font-size:1.15rem;font-weight:800;">Verify Your Transfer</h3>
+                <span class="tier-badge" style="margin:0 0 12px;">STEP B • CONFIRM PAYMENT</span>
+                <h3 style="margin:0 0 6px;font-size:1.15rem;font-weight:800;">Complete Your Registration</h3>
                 <p style="margin:0 0 18px;font-size:0.84rem;color:var(--text-secondary);">
-                  Enter your transaction reference / UTR number so our finance team can verify and activate your E-Ticket barcode.
+                  Once you transfer the exact amount shown (including paise), click confirm below — no UTR entry required! You can optionally attach a UTR or screenshot for faster manual review.
                 </p>
 
                 <div class="form-grid">
@@ -316,8 +346,8 @@
                   </div>
 
                   <div class="field col-span-full">
-                    <label for="pay-utr">UTR / Transaction Reference ID <span class="req">*</span></label>
-                    <input id="pay-utr" class="input" placeholder="e.g. 423198765432 or UPI Ref No." maxlength="60" />
+                    <label for="pay-utr">UTR / Transaction Reference ID <span style="color:var(--text-muted);font-weight:500;">(Optional — auto-matched by paise)</span></label>
+                    <input id="pay-utr" class="input" placeholder="Optional: e.g. 423198765432 if paying via NEFT/manual" maxlength="60" />
                   </div>
 
                   <div class="field col-span-full">
@@ -452,9 +482,9 @@
 
       <div class="faq-list">
         <details class="faq-item" name="tedx-faq">
-          <summary class="faq-q">1. When and where is TEDx CS Academy Coimbatore taking place?</summary>
+          <summary class="faq-q">1. When and where is TEDx CS Academy Coimbatore Youth taking place?</summary>
           <div class="faq-a">
-            <strong>TEDx CS Academy Coimbatore — &ldquo;What If?&rdquo;</strong> takes place on <strong>Friday, December 18, 2026</strong>, from <strong>09:00 AM to 01:30 PM IST</strong> at <strong>CS Hall, CS Academy Coimbatore</strong> (Kovaipudur). Gates open at <strong>08:15 AM IST</strong>.
+            <strong>TEDx CS Academy Coimbatore Youth — &ldquo;What If?&rdquo;</strong> takes place on <strong>Friday, December 18, 2026</strong>, from <strong>09:00 AM to 01:30 PM IST</strong> at <strong>CS Hall, CS Academy Coimbatore</strong> (Kovaipudur). Gates open at <strong>08:15 AM IST</strong>.
             <a id="faq-venue-link" href="https://share.google/V2NxaaXZuupWZ4OjQ" target="_blank" rel="noopener noreferrer" style="color:#ff5d77;font-weight:700;text-decoration:underline;margin-left:4px;">Open Google Maps location ↗</a>
           </div>
         </details>
@@ -476,7 +506,7 @@
         <details class="faq-item" name="tedx-faq">
           <summary class="faq-q">4. How do I get and verify my E-Ticket after paying?</summary>
           <div class="faq-a">
-            Sign in with Google, fill out your attendee details, and complete payment via the UPI QR code or bank details shown. After entering your UTR / Transaction Reference ID (and optional screenshot), your Unique Ticket ID is generated immediately. Once verified, your E-Ticket switches to <strong>Verified Pass</strong> status and can be printed or downloaded as a PNG anytime from the <a href="/ticket.html" style="color:#ff5d77;font-weight:700;">My E-Ticket</a> page.
+            Sign in with Google, fill out your attendee details, and scan the exact-amount UPI QR code (or tap the UPI App button). Your checkout assigns a unique paise amount (like ₹1,199.37) so payment auto-matches without needing to enter a UTR ID. Once confirmed, your E-Ticket switches to <strong>Verified Pass</strong> status and can be printed or downloaded as a PNG anytime from the <a href="/ticket.html" style="color:#ff5d77;font-weight:700;">My E-Ticket</a> page.
           </div>
         </details>
 

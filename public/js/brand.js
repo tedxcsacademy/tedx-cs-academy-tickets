@@ -10,7 +10,15 @@ window.TEDxBrand = (() => {
   }
 
   function formatINR(amount) {
-    return '₹' + Number(amount || 0).toLocaleString('en-IN');
+    const num = Number(amount || 0);
+    const hasPaise = Math.round(num * 100) % 100 !== 0;
+    return (
+      '₹' +
+      num.toLocaleString('en-IN', {
+        minimumFractionDigits: hasPaise ? 2 : 0,
+        maximumFractionDigits: hasPaise ? 2 : 0
+      })
+    );
   }
 
   function renderLockup(eventCfg = {}) {
@@ -18,6 +26,7 @@ window.TEDxBrand = (() => {
     const sup = escapeHtml(eventCfg.brandSup || 'x');
     const line1 = escapeHtml(eventCfg.chapterLine1 || 'CS Academy');
     const line2 = escapeHtml(eventCfg.chapterLine2 || 'Coimbatore');
+    const youth = escapeHtml(eventCfg.chapterYouth !== undefined ? eventCfg.chapterYouth : 'Youth');
     return `
       <span class="tedx-lockup">
         <span class="tedx-wordmark">
@@ -25,7 +34,11 @@ window.TEDxBrand = (() => {
         </span>
         <span class="tedx-chapter">
           <span class="line1">${line1}</span>
-          ${line2 ? `<span class="line2">${line2}</span>` : ''}
+          ${
+            line2 || youth
+              ? `<span class="line2">${line2}${youth ? ` <strong class="youth-word">${youth}</strong>` : ''}</span>`
+              : ''
+          }
         </span>
       </span>
     `;

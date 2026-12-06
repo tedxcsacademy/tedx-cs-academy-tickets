@@ -63,11 +63,12 @@ textarea {
   font-family: inherit;
 }
 
-/* Official TEDx Logo Lockups */
+/* Official TEDxYouth Stacked Logo Lockups */
 .tedx-lockup {
   display: inline-flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   user-select: none;
 }
 
@@ -75,20 +76,20 @@ textarea {
   display: inline-flex;
   align-items: baseline;
   font-weight: 900;
-  letter-spacing: -0.04em;
-  line-height: 1;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
 }
 
 .tedx-wordmark .ted {
-  color: #ffffff;
-  font-size: 1.75rem;
+  color: var(--ted-red);
+  font-size: 1.55rem;
 }
 
 .tedx-wordmark .x-sup {
   color: var(--ted-red);
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 900;
-  transform: translateY(-0.36em);
+  transform: translateY(-0.34em);
   display: inline-block;
   margin-left: 1px;
 }
@@ -96,24 +97,214 @@ textarea {
 .tedx-chapter {
   display: flex;
   flex-direction: column;
-  border-left: 1.5px solid rgba(255, 255, 255, 0.2);
-  padding-left: 12px;
-  line-height: 1.15;
+  line-height: 1.08;
 }
 
 .tedx-chapter .line1 {
-  font-size: 0.92rem;
-  font-weight: 700;
+  font-size: 0.96rem;
+  font-weight: 400;
   color: #ffffff;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .tedx-chapter .line2 {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-size: 0.96rem;
+  font-weight: 400;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+}
+
+.tedx-chapter .line2 .youth-word {
+  font-weight: 800;
+  color: #ffffff;
+}
+
+/* Cinematic Opening Zoom-In Splash Transition */
+.tedx-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, #1d0409 0%, #07070a 56%, #020203 100%);
+  overflow: hidden;
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.65s;
+}
+
+.tedx-intro.is-leaving {
+  opacity: 0;
+  transform: scale(1.12);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.tedx-intro-rings {
+  position: absolute;
+  width: min(82vw, 560px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 1px dashed rgba(235, 0, 40, 0.28);
+  animation: introSpinSlow 16s linear infinite, introRingZoom 1.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+.tedx-intro-glow {
+  position: absolute;
+  width: min(90vw, 620px);
+  height: min(90vw, 620px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(235, 0, 40, 0.28) 0%, rgba(235, 0, 40, 0) 68%);
+  filter: blur(18px);
+  animation: introGlowPulse 1.8s ease-out forwards;
+  pointer-events: none;
+}
+
+.tedx-intro-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px;
+  animation: introZoomIn 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tedx-intro-lockup {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.tedx-intro-lockup .tedx-wordmark .ted {
+  font-size: clamp(3rem, 9vw, 4.7rem);
+  color: var(--ted-red);
+}
+
+.tedx-intro-lockup .tedx-wordmark .x-sup {
+  font-size: clamp(1.9rem, 5.5vw, 2.9rem);
+  color: var(--ted-red);
+}
+
+.tedx-intro-lockup .tedx-chapter .line1,
+.tedx-intro-lockup .tedx-chapter .line2 {
+  font-size: clamp(1.65rem, 5vw, 2.7rem);
+  line-height: 1.06;
+  color: #ffffff;
+}
+
+.tedx-intro-bar {
+  width: 0;
+  height: 3px;
+  margin: 18px auto 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--ted-red), #ff5c77, transparent);
+  animation: introBarExpand 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.35s forwards;
+}
+
+.tedx-intro-theme {
+  opacity: 0;
+  transform: translateY(12px);
+  font-size: clamp(0.88rem, 2.2vw, 1.05rem);
+  font-weight: 700;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  letter-spacing: 0.09em;
+  color: #e4e4ec;
+  animation: introTextRise 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.55s forwards;
+}
+
+.tedx-intro-skip {
+  position: absolute;
+  bottom: 26px;
+  right: 26px;
+  z-index: 3;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #d4d4dc;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.tedx-intro-skip:hover {
+  background: rgba(235, 0, 40, 0.22);
+  color: #ffffff;
+}
+
+@keyframes introZoomIn {
+  0% { opacity: 0; transform: scale(0.64); filter: blur(10px); }
+  55% { opacity: 1; filter: blur(0px); }
+  100% { opacity: 1; transform: scale(1.03); filter: blur(0px); }
+}
+
+@keyframes introRingZoom {
+  0% { opacity: 0; transform: scale(0.55) rotate(0deg); }
+  100% { opacity: 1; transform: scale(1.08) rotate(32deg); }
+}
+
+@keyframes introGlowPulse {
+  0% { opacity: 0.1; transform: scale(0.6); }
+  65% { opacity: 0.95; transform: scale(1.06); }
+  100% { opacity: 0.55; transform: scale(1.18); }
+}
+
+@keyframes introBarExpand {
+  to { width: min(260px, 68vw); }
+}
+
+@keyframes introTextRise {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes introSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Hero Staggered Motion & Scroll Reveal */
+.hero-bg-x {
+  animation: heroFloatX 9s ease-in-out infinite;
+}
+
+@keyframes heroFloatX {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-14px) scale(1.03); }
+}
+
+.hero-stagger {
+  opacity: 0;
+  transform: translateY(22px) scale(0.97);
+  transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.intro-ready .hero-stagger {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+body.intro-ready .hero-stagger.d2 {
+  transition-delay: 0.14s;
+}
+
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translateY(26px) scale(0.98);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal-on-scroll.is-revealed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tedx-intro { display: none !important; }
+  .hero-stagger, .reveal-on-scroll { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .hero-bg-x { animation: none !important; }
 }
 
 /* Top Navbar */

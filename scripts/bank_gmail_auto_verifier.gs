@@ -31,7 +31,7 @@ function checkBankCreditEmails() {
     for (const msg of messages) {
       const body = `${msg.getSubject()} \n ${msg.getPlainBody()}`;
       const extracted = extractUtrAndAmount(body);
-      if (!extracted.utr) continue;
+      if (!extracted.utr && !extracted.amount) continue;
 
       const res = UrlFetchApp.fetch(WEBHOOK_URL, {
         method: 'post',
@@ -39,7 +39,7 @@ function checkBankCreditEmails() {
         muteHttpExceptions: true,
         headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET },
         payload: JSON.stringify({
-          utr: extracted.utr,
+          utr: extracted.utr || '',
           amount: extracted.amount || 0,
           rawText: body.slice(0, 500)
         })
