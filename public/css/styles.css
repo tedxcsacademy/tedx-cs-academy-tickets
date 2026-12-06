@@ -871,6 +871,33 @@ body.intro-ready .hero-stagger.d2 {
   box-shadow: 0 0 0 3px rgba(235, 0, 40, 0.18);
 }
 
+.input.is-invalid,
+.select.is-invalid {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18) !important;
+}
+
+.input.is-valid {
+  border-color: rgba(16, 185, 129, 0.6);
+}
+
+.field-msg {
+  font-size: 0.74rem;
+  line-height: 1.3;
+  min-height: 16px;
+  color: var(--text-muted);
+}
+
+.field-msg.is-error {
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.field-msg.is-ok {
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
 .attendee-box {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);

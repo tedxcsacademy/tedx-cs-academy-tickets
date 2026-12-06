@@ -575,6 +575,102 @@ window.BookingApp = (() => {
     return dob && age >= 0 && age <= 110 ? `${age} yrs` : '';
   }
 
+  function parseAndValidatePhone(raw) {
+    const cleaned = String(raw || '').trim();
+    if (!cleaned) return { valid: false, error: 'Enter a 10-digit mobile number (e.g. 98765 43210).' };
+    if (/[A-Za-z]/.test(cleaned)) {
+      return { valid: false, error: 'Phone number cannot contain letters.' };
+    }
+
+    const digits = cleaned.replace(/\D/g, '');
+    // International non-+91 E.164 format (explicitly starts with + and country code != 91)
+    if (cleaned.startsWith('+') && !cleaned.startsWith('+91')) {
+      if (digits.length < 8 || digits.length > 15 || /^(\d)\1+$/.test(digits)) {
+        return { valid: false, error: 'Enter a valid international number with country code (8–15 digits).' };
+      }
+      return { valid: true, formatted: `+${digits}` };
+    }
+
+    let local = digits;
+    if (local.length === 12 && local.startsWith('91')) local = local.slice(2);
+    else if (local.length === 11 && local.startsWith('0')) local = local.slice(1);
+
+    if (local.length !== 10) {
+      return { valid: false, error: 'Must be exactly 10 digits (e.g. +91 98765 43210).' };
+    }
+    if (!/^[6-9]\d{9}$/.test(local)) {
+      return { valid: false, error: 'Indian mobile number must start with 6, 7, 8, or 9.' };
+    }
+    if (/^(\d)\1{9}$/.test(local)) {
+      return { valid: false, error: 'Please enter a real active mobile number.' };
+    }
+    return { valid: true, formatted: `+91 ${local.slice(0, 5)} ${local.slice(5)}` };
+  }
+
+  function validateAttendeeField(att, field) {
+    const val = String(att[field] ?? '').trim();
+    if (field === 'fullName') {
+      const normalized = val.replace(/\s+/g, ' ');
+      if (!normalized) return { valid: false, error: 'Full name is required.' };
+      if (!/^[A-Za-z][A-Za-z .'-]{1,79}$/.test(normalized) || (normalized.match(/[A-Za-z]/g) || []).length < 2) {
+        return { valid: false, error: 'Enter a valid full name (letters only, min 2 characters).' };
+      }
+      return { valid: true, normalized };
+    }
+    if (field === 'email') {
+      const lower = val.toLowerCase();
+      if (!lower) return { valid: false, error: 'Email address is required.' };
+      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(lower)) {
+        return { valid: false, error: 'Enter a valid email address (e.g. name@gmail.com).' };
+      }
+      return { valid: true, normalized: lower };
+    }
+    if (field === 'phone') {
+      const res = parseAndValidatePhone(val);
+      return res.valid ? { valid: true, normalized: res.formatted, okMsg: `Verified format: ${res.formatted}` } : res;
+    }
+    if (field === 'dob') {
+      if (!val) return { valid: false, error: 'Date of Birth is required.' };
+      const age = SB.calculateAge(val);
+      if (Number.isNaN(age) || age < 5 || age > 100) {
+        return { valid: false, error: 'Enter a valid Date of Birth (age 5–100).' };
+      }
+      return { valid: true, normalized: val, okMsg: `Age: ${age} yrs` };
+    }
+    if (field === 'institution') {
+      const normalized = val.replace(/\s+/g, ' ');
+      const requiresInst = ['CS Academy Student', 'External Student (School / College)', 'Faculty / Staff'].includes(att.category);
+      if (requiresInst && normalized.length < 2) {
+        return { valid: false, error: 'Please enter school, college, or institution name.' };
+      }
+      if (normalized && normalized.length > 100) {
+        return { valid: false, error: 'Keep institution name under 100 characters.' };
+      }
+      return { valid: true, normalized };
+    }
+    if (field === 'city') {
+      const normalized = val.replace(/\s+/g, ' ');
+      if (!normalized) return { valid: false, error: 'City is required (e.g. Coimbatore).' };
+      if (!/^[A-Za-z][A-Za-z .'-]{1,59}$/.test(normalized)) {
+        return { valid: false, error: 'Enter a valid city name (letters only).' };
+      }
+      return { valid: true, normalized };
+    }
+    return { valid: true, normalized: val };
+  }
+
+  function applyFieldValidationUi(idx, field, result) {
+    const input = document.querySelector(`[data-idx="${idx}"][data-field="${field}"]`);
+    const msgEl = document.getElementById(`err-${idx}-${field}`);
+    if (!input) return;
+    input.classList.toggle('is-invalid', !result.valid);
+    input.classList.toggle('is-valid', Boolean(result.valid && String(input.value || '').trim()));
+    if (msgEl) {
+      msgEl.className = `field-msg ${!result.valid ? 'is-error' : result.okMsg ? 'is-ok' : ''}`;
+      msgEl.textContent = !result.valid ? result.error || '' : result.okMsg || '';
+    }
+  }
+
   function renderAttendeeForms() {
     syncAttendeesDraft();
     const container = document.getElementById('attendees-container');
@@ -597,22 +693,26 @@ window.BookingApp = (() => {
           <div class="form-grid-3">
             <div class="field">
               <label>Full Name (as on E-Ticket) <span class="req">*</span></label>
-              <input class="input" data-idx="${idx}" data-field="fullName" value="${escapeHtml(att.fullName)}" placeholder="e.g. Ananya Krishnan" />
+              <input class="input" data-idx="${idx}" data-field="fullName" value="${escapeHtml(att.fullName)}" placeholder="e.g. Ananya Krishnan" maxlength="80" autocomplete="name" />
+              <div class="field-msg" id="err-${idx}-fullName"></div>
             </div>
 
             <div class="field">
               <label>Email Address <span class="req">*</span></label>
-              <input type="email" class="input" data-idx="${idx}" data-field="email" value="${escapeHtml(att.email)}" placeholder="name@example.com" />
+              <input type="email" inputmode="email" class="input" data-idx="${idx}" data-field="email" value="${escapeHtml(att.email)}" placeholder="name@example.com" maxlength="120" autocomplete="email" />
+              <div class="field-msg" id="err-${idx}-email"></div>
             </div>
 
             <div class="field">
               <label>Phone / WhatsApp Number <span class="req">*</span></label>
-              <input type="tel" class="input" data-idx="${idx}" data-field="phone" value="${escapeHtml(att.phone)}" placeholder="+91 98765 43210" />
+              <input type="tel" inputmode="tel" class="input" data-idx="${idx}" data-field="phone" value="${escapeHtml(att.phone)}" placeholder="+91 98765 43210" maxlength="18" autocomplete="tel" />
+              <div class="field-msg" id="err-${idx}-phone">10-digit Indian mobile (e.g. 98765 43210)</div>
             </div>
 
             <div class="field">
               <label>Date of Birth <span class="req">*</span></label>
-              <input type="date" class="input" data-idx="${idx}" data-field="dob" value="${escapeHtml(att.dob)}" max="${new Date().toISOString().slice(0, 10)}" />
+              <input type="date" class="input" data-idx="${idx}" data-field="dob" value="${escapeHtml(att.dob)}" min="1925-01-01" max="${new Date().toISOString().slice(0, 10)}" />
+              <div class="field-msg" id="err-${idx}-dob"></div>
             </div>
 
             <div class="field">
@@ -622,6 +722,7 @@ window.BookingApp = (() => {
                   .map((g) => `<option value="${g}" ${att.gender === g ? 'selected' : ''}>${g}</option>`)
                   .join('')}
               </select>
+              <div class="field-msg"></div>
             </div>
 
             <div class="field">
@@ -629,16 +730,19 @@ window.BookingApp = (() => {
               <select class="select" data-idx="${idx}" data-field="category">
                 ${CATEGORY_OPTIONS.map((c) => `<option value="${escapeHtml(c)}" ${att.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
               </select>
+              <div class="field-msg"></div>
             </div>
 
             <div class="field">
               <label>${escapeHtml(meta.instLabel)}</label>
-              <input class="input" data-idx="${idx}" data-field="institution" value="${escapeHtml(att.institution)}" placeholder="${escapeHtml(meta.instPlaceholder)}" />
+              <input class="input" data-idx="${idx}" data-field="institution" value="${escapeHtml(att.institution)}" placeholder="${escapeHtml(meta.instPlaceholder)}" maxlength="100" />
+              <div class="field-msg" id="err-${idx}-institution"></div>
             </div>
 
             <div class="field">
-              <label>City</label>
-              <input class="input" data-idx="${idx}" data-field="city" value="${escapeHtml(att.city)}" placeholder="Coimbatore" />
+              <label>City <span class="req">*</span></label>
+              <input class="input" data-idx="${idx}" data-field="city" value="${escapeHtml(att.city)}" placeholder="Coimbatore" maxlength="60" />
+              <div class="field-msg" id="err-${idx}-city"></div>
             </div>
 
             <div class="field">
@@ -648,6 +752,7 @@ window.BookingApp = (() => {
                   .map((r) => `<option value="${escapeHtml(r)}" ${att.referralSource === r ? 'selected' : ''}>${escapeHtml(r)}</option>`)
                   .join('')}
               </select>
+              <div class="field-msg"></div>
             </div>
           </div>
         </div>
@@ -660,13 +765,38 @@ window.BookingApp = (() => {
       el.addEventListener(eventName, (e) => {
         const idx = Number(e.target.dataset.idx);
         const field = e.target.dataset.field;
+
+        if (field === 'phone') {
+          const filtered = e.target.value.replace(/[^0-9+\s()-]/g, '');
+          if (filtered !== e.target.value) e.target.value = filtered;
+        }
         attendeesDraft[idx][field] = e.target.value;
 
         if (field === 'dob') {
           const badge = document.getElementById(`age-badge-${idx}`);
           const age = calcAgeDisplay(e.target.value);
           if (badge) badge.textContent = age ? `Age: ${age}` : 'Enter DOB';
+          applyFieldValidationUi(idx, 'dob', validateAttendeeField(attendeesDraft[idx], 'dob'));
+        } else if (field === 'phone') {
+          const res = validateAttendeeField(attendeesDraft[idx], 'phone');
+          if (res.valid) applyFieldValidationUi(idx, 'phone', res);
+          else {
+            el.classList.remove('is-invalid', 'is-valid');
+            const msgEl = document.getElementById(`err-${idx}-phone`);
+            if (msgEl) {
+              msgEl.className = 'field-msg';
+              msgEl.textContent = '10-digit Indian mobile (e.g. 98765 43210)';
+            }
+          }
+        } else if (['fullName', 'email', 'institution', 'city'].includes(field)) {
+          el.classList.remove('is-invalid');
+          const msgEl = document.getElementById(`err-${idx}-${field}`);
+          if (msgEl && msgEl.classList.contains('is-error')) {
+            msgEl.className = 'field-msg';
+            msgEl.textContent = '';
+          }
         }
+
         if (field === 'category') {
           if (e.target.value === 'CS Academy Student' && !attendeesDraft[idx].institution) {
             attendeesDraft[idx].institution = 'CS Academy';
@@ -674,6 +804,19 @@ window.BookingApp = (() => {
           renderAttendeeForms();
         }
       });
+
+      if (el.tagName !== 'SELECT') {
+        el.addEventListener('blur', (e) => {
+          const idx = Number(e.target.dataset.idx);
+          const field = e.target.dataset.field;
+          const res = validateAttendeeField(attendeesDraft[idx], field);
+          if (res.valid && res.normalized !== undefined) {
+            attendeesDraft[idx][field] = res.normalized;
+            e.target.value = res.normalized;
+          }
+          applyFieldValidationUi(idx, field, res);
+        });
+      }
     });
   }
 
@@ -691,21 +834,31 @@ window.BookingApp = (() => {
 
   function validateStep2() {
     syncAttendeesDraft();
+    const fieldsToCheck = ['fullName', 'email', 'phone', 'dob', 'institution', 'city'];
+    let firstBadEl = null;
+    let firstErrorMsg = '';
+
     for (let i = 0; i < attendeesDraft.length; i++) {
-      const a = attendeesDraft[i];
-      if (!a.fullName.trim() || !a.email.trim() || !a.phone.trim() || !a.dob.trim()) {
-        toast(`Please fill all required fields (*) for Attendee #${i + 1}.`);
-        return false;
+      for (const field of fieldsToCheck) {
+        const res = validateAttendeeField(attendeesDraft[i], field);
+        if (res.valid && res.normalized !== undefined) {
+          attendeesDraft[i][field] = res.normalized;
+          const inp = document.querySelector(`[data-idx="${i}"][data-field="${field}"]`);
+          if (inp) inp.value = res.normalized;
+        }
+        applyFieldValidationUi(i, field, res);
+        if (!res.valid && !firstBadEl) {
+          firstBadEl = document.querySelector(`[data-idx="${i}"][data-field="${field}"]`);
+          firstErrorMsg = `Attendee #${i + 1}: ${res.error}`;
+        }
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim())) {
-        toast(`Attendee #${i + 1} has an invalid email address.`);
-        return false;
-      }
-      const age = SB.calculateAge(a.dob);
-      if (age < 5 || age > 100) {
-        toast(`Attendee #${i + 1} has an invalid Date of Birth.`);
-        return false;
-      }
+    }
+
+    if (firstBadEl) {
+      toast(firstErrorMsg);
+      firstBadEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      firstBadEl.focus();
+      return false;
     }
     return true;
   }
@@ -938,6 +1091,16 @@ window.BookingApp = (() => {
   }
 
   function handleScreenshotSelect(file) {
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      toast('Only PNG, JPG, WEBP, or PDF files are allowed.');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      toast('Payment screenshot must be under 6 MB.');
+      return;
+    }
+
     screenshotFile = file;
     document.getElementById('screenshot-placeholder').style.display = 'none';
     document.getElementById('screenshot-preview-wrap').style.display = 'block';
@@ -962,15 +1125,24 @@ window.BookingApp = (() => {
       return;
     }
 
-    const rawUtr = document.getElementById('pay-utr').value.trim();
+    if (!validateStep2()) {
+      goStep(2);
+      return;
+    }
+
+    const utrEl = document.getElementById('pay-utr');
+    const rawUtr = (utrEl?.value || '').trim().replace(/\s+/g, '').toUpperCase();
     const method = document.getElementById('pay-method').value;
     const payDate = document.getElementById('pay-date').value;
     const payNote = document.getElementById('pay-note').value.trim();
 
-    if (rawUtr && rawUtr.length < 4) {
-      toast('If entering a UTR / Transaction ID, please enter at least 4 characters (or leave blank for unique-paise auto-match).');
+    if (rawUtr && !/^[A-Z0-9\-/]{6,40}$/.test(rawUtr)) {
+      utrEl?.classList.add('is-invalid');
+      toast('If entering a UTR / Transaction ID, enter 6–40 letters/digits without spaces (or leave blank for paise auto-match).');
+      utrEl?.focus();
       return;
     }
+    utrEl?.classList.remove('is-invalid');
 
     const tier = getSelectedTier();
     const st = getTierWindowState(tier);
