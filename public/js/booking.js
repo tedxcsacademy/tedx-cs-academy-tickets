@@ -20,8 +20,6 @@ window.BookingApp = (() => {
   const CATEGORY_OPTIONS = [
     'CS Academy Student',
     'External Student (School / College)',
-    'CS Academy Parent / Alumni',
-    'Faculty / Staff',
     'General Guest / Professional'
   ];
 
@@ -540,28 +538,6 @@ window.BookingApp = (() => {
         idPlaceholder: 'e.g. 24CSR112'
       };
     }
-    if (category === 'CS Academy Parent / Alumni') {
-      return {
-        showCampus: true,
-        instLabel: 'Affiliation / Ward Name',
-        instPlaceholder: 'e.g. Parent of Aarav (Grade 9)',
-        gradeLabel: 'Relation / Alumni Batch',
-        gradePlaceholder: 'e.g. Parent / Class of 2022',
-        idLabel: 'Ward Admission No. (Optional)',
-        idPlaceholder: 'Optional'
-      };
-    }
-    if (category === 'Faculty / Staff') {
-      return {
-        showCampus: true,
-        instLabel: 'Institution',
-        instPlaceholder: 'CS Academy',
-        gradeLabel: 'Department & Designation',
-        gradePlaceholder: 'e.g. Computer Science Faculty',
-        idLabel: 'Staff ID',
-        idPlaceholder: 'e.g. EMP-042'
-      };
-    }
     return {
       showCampus: false,
       instLabel: 'Organization / Company',
@@ -639,7 +615,7 @@ window.BookingApp = (() => {
     }
     if (field === 'institution') {
       const normalized = val.replace(/\s+/g, ' ');
-      const requiresInst = ['CS Academy Student', 'External Student (School / College)', 'Faculty / Staff'].includes(att.category);
+      const requiresInst = ['CS Academy Student', 'External Student (School / College)'].includes(att.category);
       if (requiresInst && normalized.length < 2) {
         return { valid: false, error: 'Please enter school, college, or institution name.' };
       }
