@@ -18,6 +18,7 @@ window.BookingApp = (() => {
   let lockedPayableAmount = null;
   let lockedHoldExpiresAt = null;
   let paiseHoldTimer = null;
+  let paymentSessionExpired = false;
   let submitInFlight = false;
 
   const CATEGORY_OPTIONS = [
@@ -1003,12 +1004,57 @@ window.BookingApp = (() => {
     }
   }
 
+  function setPaymentExpiredUi(expired) {
+    paymentSessionExpired = Boolean(expired);
+    const frame = document.getElementById('qr-frame-box');
+    const overlay = document.getElementById('qr-expired-overlay');
+    const expBanner = document.getElementById('pay-expired-banner');
+    const deepLink = document.getElementById('upi-deep-link');
+    const submitBtn = document.getElementById('submit-booking-btn');
+    const paiseBadge = document.getElementById('pay-paise-badge');
+
+    if (frame) frame.classList.toggle('is-expired', paymentSessionExpired);
+    if (overlay) overlay.classList.toggle('open', paymentSessionExpired);
+    if (expBanner) expBanner.style.display = paymentSessionExpired ? 'block' : 'none';
+
+    if (deepLink) {
+      deepLink.style.pointerEvents = paymentSessionExpired ? 'none' : 'auto';
+      deepLink.style.opacity = paymentSessionExpired ? '0.4' : '1';
+      if (paymentSessionExpired) {
+        deepLink.setAttribute('aria-disabled', 'true');
+        deepLink.textContent = 'QR Expired — Payment Cancelled';
+      } else {
+        deepLink.removeAttribute('aria-disabled');
+      }
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = paymentSessionExpired;
+      submitBtn.textContent = paymentSessionExpired
+        ? 'Payment Cancelled (15:00 Expired)'
+        : 'Confirm Payment & Submit Registration →';
+    }
+
+    if (paiseBadge) {
+      if (paymentSessionExpired) {
+        paiseBadge.style.background = 'var(--crimson-bg)';
+        paiseBadge.style.borderColor = 'rgba(239,68,68,0.45)';
+        paiseBadge.style.color = '#fca5a5';
+        paiseBadge.textContent = '✕ Payment Cancelled • 15:00 Expired';
+      } else {
+        paiseBadge.style.background = 'rgba(16,185,129,0.12)';
+        paiseBadge.style.borderColor = 'rgba(16,185,129,0.38)';
+        paiseBadge.style.color = '#6ee7b7';
+      }
+    }
+  }
+
   function updatePaiseBadgeDisplay(paise, baseTotal, payable) {
     const amtEl = document.getElementById('pay-amount-display');
     if (amtEl) amtEl.textContent = formatINR(payable);
 
     const paiseBadge = document.getElementById('pay-paise-badge');
-    if (paiseBadge) {
+    if (paiseBadge && !paymentSessionExpired) {
       const paiseTxt = String(paise).padStart(2, '0');
       let holdTxt = '15:00';
       if (lockedHoldExpiresAt) {
@@ -1017,7 +1063,7 @@ window.BookingApp = (() => {
         const ss = String(secsLeft % 60).padStart(2, '0');
         holdTxt = `${mm}:${ss}`;
       }
-      paiseBadge.textContent = `● Unique Code: .${paiseTxt} paise • Hold ${holdTxt}`;
+      paiseBadge.textContent = `● Unique Code: .${paiseTxt} paise • Expires ${holdTxt}`;
     }
 
     const paiseSub = document.getElementById('pay-paise-sub');
@@ -1026,37 +1072,58 @@ window.BookingApp = (() => {
       const extraRupees = Math.max(0, Math.floor(payable) - Math.floor(baseTotal));
       paiseSub.textContent =
         extraRupees > 0
-          ? `Base ${formatINR(baseTotal)} + ₹${extraRupees}.${paiseTxt} unique identifier (held 15 min)`
-          : `Base ${formatINR(baseTotal)} + ₹0.${paiseTxt} unique identifier (no UTR needed)`;
+          ? `Base ${formatINR(baseTotal)} + ₹${extraRupees}.${paiseTxt} unique identifier (valid 15 min)`
+          : `Base ${formatINR(baseTotal)} + ₹0.${paiseTxt} unique identifier (valid 15 min)`;
     }
   }
 
   function startPaiseHoldTimer(baseTotal) {
     stopPaiseHoldTimer();
     if (!lockedHoldExpiresAt) return;
-    let refreshing = false;
+    let expiredHandled = false;
 
-    paiseHoldTimer = setInterval(async () => {
+    paiseHoldTimer = setInterval(() => {
       if (currentStep !== 3) {
         stopPaiseHoldTimer();
         return;
       }
       const secsLeft = Math.max(0, Math.ceil((lockedHoldExpiresAt - Date.now()) / 1000));
-      if (lockedPaiseOffset && lockedPayableAmount) {
+      if (lockedPaiseOffset && lockedPayableAmount && !paymentSessionExpired) {
         updatePaiseBadgeDisplay(lockedPaiseOffset, baseTotal, lockedPayableAmount);
       }
-      if (secsLeft <= 0 && !refreshing) {
-        refreshing = true;
-        stopPaiseHoldTimer();
-        const prevAmount = lockedPayableAmount;
-        const { amount: nextAmt, paise: nextPaise } = await assignUniquePaiseAmount(baseTotal, { forceNew: false });
-        updatePaiseBadgeDisplay(nextPaise, baseTotal, nextAmt);
-        await updateQrDisplay(nextAmt);
-        if (prevAmount && nextAmt !== prevAmount) {
-          toast(`Checkout hold expired — refreshed unique amount to ${formatINR(nextAmt)}.`);
-        }
+      if (secsLeft <= 0 && !expiredHandled) {
+        expiredHandled = true;
+        releasePaiseHold(true);
+        setPaymentExpiredUi(true);
+        toast('15-minute payment window expired — payment & QR cancelled.');
       }
     }, 1000);
+  }
+
+  function cancelPayment() {
+    if (!window.confirm('Cancel this payment and release your reserved amount? No booking will be submitted.')) {
+      return;
+    }
+    releasePaiseHold(true);
+    setPaymentExpiredUi(false);
+    screenshotFile = null;
+    const utrEl = document.getElementById('pay-utr');
+    const noteEl = document.getElementById('pay-note');
+    const ph = document.getElementById('screenshot-placeholder');
+    const pw = document.getElementById('screenshot-preview-wrap');
+    if (utrEl) utrEl.value = '';
+    if (noteEl) noteEl.value = '';
+    if (ph) ph.style.display = 'block';
+    if (pw) pw.style.display = 'none';
+    goStep(1);
+    toast('Payment cancelled and unique paise slot released.');
+  }
+
+  async function restartPaymentSession() {
+    releasePaiseHold(true);
+    setPaymentExpiredUi(false);
+    await renderPaymentStep();
+    toast('New 15-minute payment QR generated.', 'success');
   }
 
   async function assignUniquePaiseAmount(baseTotal, options = {}) {
@@ -1112,6 +1179,7 @@ window.BookingApp = (() => {
   }
 
   async function renderPaymentStep() {
+    setPaymentExpiredUi(false);
     const tier = getSelectedTier();
     const baseTotal = Number(tier.price) * quantity;
     const { amount: payable, paise } = await assignUniquePaiseAmount(baseTotal);
@@ -1162,6 +1230,10 @@ window.BookingApp = (() => {
   }
 
   async function setQrMode(mode) {
+    if (paymentSessionExpired) {
+      toast('Payment expired — click "Generate New QR" first.');
+      return;
+    }
     qrMode = mode;
     const tier = getSelectedTier();
     const baseTotal = Number(tier.price) * quantity;
@@ -1282,6 +1354,13 @@ window.BookingApp = (() => {
     if (submitInFlight) return;
     if (!currentUser) {
       toast('Please sign in with Google first.');
+      return;
+    }
+
+    if (paymentSessionExpired || (lockedHoldExpiresAt && Date.now() >= lockedHoldExpiresAt)) {
+      releasePaiseHold(true);
+      setPaymentExpiredUi(true);
+      toast('15-minute payment window expired — please click "Generate New QR" first.');
       return;
     }
 
@@ -1563,7 +1642,9 @@ window.BookingApp = (() => {
     quantity = 1;
     screenshotFile = null;
     releasePaiseHold();
+    setPaymentExpiredUi(false);
     document.getElementById('step1-qty').value = '1';
+    updateQtyControlForAccount();
     document.getElementById('pay-utr').value = '';
     document.getElementById('pay-note').value = '';
     document.getElementById('screenshot-placeholder').style.display = 'block';
@@ -1642,6 +1723,8 @@ window.BookingApp = (() => {
     nextToStep3,
     copyPrimaryToAll,
     setQrMode,
+    cancelPayment,
+    restartPaymentSession,
     copyBankField,
     submitBooking,
     resetBooking

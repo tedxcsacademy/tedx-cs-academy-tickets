@@ -392,9 +392,19 @@
                     <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-dynamic" onclick="window.BookingApp.setQrMode('dynamic')">UPI Exact-Amount QR</button>
                   </div>
                   <div>
-                    <div class="qr-frame">
+                    <div class="qr-frame" id="qr-frame-box">
                       <img id="payment-qr-img" src="" alt="TEDx CS Academy Payment QR Code" />
                       <span style="font-size:0.75rem;font-weight:800;color:#111;" id="qr-caption">Scan with GPay / PhonePe / Paytm / BHIM</span>
+                      <div class="qr-expired-overlay" id="qr-expired-overlay">
+                        <span class="status-pill status-REJECTED">✕ Payment Cancelled</span>
+                        <div style="font-weight:800;font-size:1rem;color:#ffffff;">15:00 Timer Expired</div>
+                        <div style="font-size:0.78rem;color:var(--text-secondary);max-width:210px;">
+                          This QR code is no longer valid and the unique paise slot was released.
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" style="margin-top:4px;" onclick="window.BookingApp.restartPaymentSession()">
+                          ↻ Generate New QR
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div style="margin-top:10px;">
@@ -482,8 +492,15 @@
                   </div>
                 </div>
 
-                <div style="margin-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(2)">← Back</button>
+                <div id="pay-expired-banner" style="display:none;margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.84rem;line-height:1.45;">
+                  <strong>Payment Cancelled (15:00 Expired):</strong> Your reserved QR code expired. Generate a fresh QR code or cancel to return to passes.
+                </div>
+
+                <div style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(2)">← Back</button>
+                    <button type="button" class="btn btn-danger" onclick="window.BookingApp.cancelPayment()">✕ Cancel Payment</button>
+                  </div>
                   <button type="button" class="btn btn-primary" id="submit-booking-btn" onclick="window.BookingApp.submitBooking()">
                     Confirm Payment &amp; Submit Registration →
                   </button>
