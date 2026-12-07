@@ -27,6 +27,19 @@ function runTedxGmailAutomation() {
   checkBankCreditEmails();
 }
 
+/**
+ * One-click test: sends a sample Corporate House E-Ticket email to tedxcsacademy@gmail.com
+ */
+function sendSampleTicketEmail() {
+  const res = UrlFetchApp.fetch(`${SITE_BASE_URL}/api/sample-ticket-email`, { method: 'get', muteHttpExceptions: true });
+  const data = JSON.parse(res.getContentText() || '{}');
+  if (!data.email) {
+    throw new Error('Could not fetch sample ticket payload: ' + res.getContentText());
+  }
+  sendSingleTicketEmailItem(data.email);
+  Logger.log('Sample ticket email sent to ' + data.email.to);
+}
+
 function sendSingleTicketEmailItem(item) {
   if (!item || !item.to || !item.html) return false;
   let inlineImages = {};

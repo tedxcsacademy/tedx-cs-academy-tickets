@@ -858,6 +858,29 @@ export default {
         });
       }
 
+      // Sample Corporate House E-Ticket email preview payload (no PII / non-sensitive sample)
+      if (method === 'GET' && pathname === '/api/sample-ticket-email') {
+        const origin = url.origin || 'https://tedxcsacademy.com';
+        const sample = buildCorporateTicketEmailPayload(
+          {
+            id: 0,
+            ticket_id: 'TEDXCSA-26-SAMPLE',
+            booking_ref: 'TEDX-BK-SAMPLE1',
+            signature: '9F4K2M8P7Q2A',
+            full_name: 'Ananya Krishnan (Sample Pass)',
+            category: 'CS Academy Student',
+            institution: 'CS Academy',
+            tier_name: 'Early Bird Pass',
+            seat_zone: 'CS Hall Main Arena',
+            email: 'tedxcsacademy@gmail.com'
+          },
+          { booking_ref: 'TEDX-BK-SAMPLE1' },
+          DEFAULT_CONFIG.event,
+          origin
+        );
+        return json({ ok: true, email: sample });
+      }
+
       // Fetch verified tickets awaiting confirmation email (for Apps Script running as tedxcsacademy@gmail.com)
       if (method === 'GET' && pathname === '/api/tickets/pending-emails') {
         const expectedSecret = env.BANK_WEBHOOK_SECRET || '';
