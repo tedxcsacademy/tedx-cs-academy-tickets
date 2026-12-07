@@ -5,6 +5,8 @@ window.AdminApp = (() => {
   let currentUser = null;
   let dashboardData = null;
   let bookingFilter = 'PENDING_VERIFICATION';
+  let userFilter = 'ALL';
+  let googleUsersList = [];
   let html5QrScanner = null;
   let scannerActive = false;
   let scannerPaused = false;
@@ -22,6 +24,7 @@ window.AdminApp = (() => {
     document.getElementById('admin-google-btn-wrap').innerHTML = SB.renderGoogleButton('Sign in with Google', 'admin-google-btn');
 
     document.getElementById('booking-search').addEventListener('input', renderBookingsTable);
+    document.getElementById('users-search')?.addEventListener('input', renderGoogleUsers);
     document.getElementById('db-search').addEventListener('input', renderTicketsTable);
     document.getElementById('db-filter-status').addEventListener('change', renderTicketsTable);
     document.getElementById('db-filter-category').addEventListener('change', renderTicketsTable);
@@ -81,7 +84,7 @@ window.AdminApp = (() => {
     dashView.style.display = 'block';
 
     const hashTab = (window.location.hash || '').replace('#', '');
-    if (['payments', 'database', 'scanner', 'settings', 'audit'].includes(hashTab)) {
+    if (['payments', 'database', 'scanner', 'users', 'settings', 'audit'].includes(hashTab)) {
       switchTab(hashTab);
     }
 
@@ -100,7 +103,8 @@ window.AdminApp = (() => {
         { data: bookings, error: bkErr },
         { data: ticketsRaw, error: tkErr },
         { data: auditLogs },
-        { data: settingsRows, error: stErr }
+        { data: settingsRows, error: stErr },
+        { data: usersRpc, error: usersErr }
       ] = await Promise.all([
         SB.client.from('bookings').select('*').order('id', { ascending: false }),
         SB.client
@@ -108,8 +112,11 @@ window.AdminApp = (() => {
           .select('*, bookings(utr_number, payment_method, screenshot_path, total_amount, rejection_reason, verified_at)')
           .order('id', { ascending: false }),
         SB.client.from('audit_logs').select('*').order('id', { ascending: false }).limit(50),
-        SB.client.from('settings').select('key, value')
+        SB.client.from('settings').select('key, value'),
+        SB.client.rpc('admin_get_google_users')
       ]);
+
+      googleUsersList = !usersErr && Array.isArray(usersRpc) ? usersRpc : [];
 
       if (bkErr || tkErr || stErr) {
         const msg = (bkErr || tkErr || stErr).message;
@@ -209,6 +216,7 @@ window.AdminApp = (() => {
     renderStats();
     renderBookingsTable();
     renderTicketsTable();
+    renderGoogleUsers();
     renderSettings();
     renderAuditAndAnalytics();
   }
@@ -262,6 +270,155 @@ window.AdminApp = (() => {
       b.classList.toggle('btn-secondary', !active);
     });
     renderBookingsTable();
+  }
+
+  function setUserFilter(filter) {
+    userFilter = filter;
+    document.querySelectorAll('.user-filter-btn').forEach((b) => {
+      const active = b.dataset.ufilter === filter;
+      b.classList.toggle('btn-primary', active);
+      b.classList.toggle('btn-secondary', !active);
+    });
+    renderGoogleUsers();
+  }
+
+  function filterDatabaseByEmail(email) {
+    const inp = document.getElementById('db-search');
+    if (inp) inp.value = email || '';
+    renderTicketsTable();
+    switchTab('database');
+  }
+
+  function renderGoogleUsers() {
+    const list = Array.isArray(googleUsersList) ? googleUsersList : [];
+    const pill = document.getElementById('users-count-pill');
+    if (pill) pill.textContent = list.length;
+
+    const totalUsers = list.length;
+    const bookedUsers = list.filter((u) => Number(u.bookings_count || 0) > 0).length;
+    const onlySignedIn = Math.max(0, totalUsers - bookedUsers);
+    const activeHolds = list.filter((u) => u.active_hold_amount != null).length;
+
+    const statsRow = document.getElementById('users-stats-row');
+    if (statsRow) {
+      statsRow.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-label">Total Google Logins</div>
+          <div class="stat-value">${totalUsers}</div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Unique Google accounts</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Submitted Bookings</div>
+          <div class="stat-value" style="color:var(--green);">${bookedUsers}</div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Accounts with tickets/orders</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Signed In Only</div>
+          <div class="stat-value" style="color:var(--amber);">${onlySignedIn}</div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">No booking submitted yet</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Active Checkout Holds</div>
+          <div class="stat-value" style="color:#38bdf8;">${activeHolds}</div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Currently on Step 3 QR</div>
+        </div>
+      `;
+    }
+
+    const q = (document.getElementById('users-search')?.value || '').trim().toLowerCase();
+    const filtered = list.filter((u) => {
+      const hasBooking = Number(u.bookings_count || 0) > 0;
+      if (userFilter === 'BOOKED' && !hasBooking) return false;
+      if (userFilter === 'NOT_BOOKED' && hasBooking) return false;
+      if (!q) return true;
+      return (
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.full_name || '').toLowerCase().includes(q)
+      );
+    });
+
+    const tbody = document.getElementById('users-tbody');
+    if (!tbody) return;
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:28px;">No Google sign-ins match this filter yet.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((u) => {
+        const verifiedBk = Number(u.verified_bookings || 0);
+        const pendingBk = Number(u.pending_bookings || 0);
+        const activeTk = Number(u.active_tickets || 0);
+        const totalBk = Number(u.bookings_count || 0);
+        const badges = [];
+        if (verifiedBk > 0) {
+          badges.push(`<span class="status-pill status-VERIFIED">✓ ${verifiedBk} Verified (${activeTk} pass)</span>`);
+        }
+        if (pendingBk > 0) {
+          badges.push(`<span class="status-pill status-PENDING_VERIFICATION">◷ ${pendingBk} Pending</span>`);
+        }
+        if (u.active_hold_amount != null) {
+          badges.push(`<span class="status-pill status-CHECKED_IN">● Step 3 Hold ${formatINR(u.active_hold_amount)}</span>`);
+        }
+        if (totalBk === 0 && u.active_hold_amount == null) {
+          badges.push(`<span class="status-pill" style="background:rgba(255,255,255,0.06);color:var(--text-secondary);border:1px solid var(--border-subtle);">Signed In Only</span>`);
+        } else if (verifiedBk === 0 && pendingBk === 0 && totalBk > 0) {
+          badges.push(`<span class="status-pill status-REJECTED">✕ Rejected Booking</span>`);
+        }
+
+        const initial = escapeHtml((u.full_name || u.email || '?').trim().charAt(0).toUpperCase());
+        const avatarHtml = u.avatar_url
+          ? `<img src="${escapeHtml(u.avatar_url)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;" referrerpolicy="no-referrer" />`
+          : `<div style="width:34px;height:34px;border-radius:50%;background:rgba(235,0,40,0.18);border:1px solid rgba(235,0,40,0.45);color:#ff6b84;display:grid;place-items:center;font-weight:800;font-size:0.85rem;flex-shrink:0;">${initial}</div>`;
+
+        const firstSign = u.created_at ? new Date(u.created_at).toLocaleString('en-IN') : '—';
+        const lastSign = u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString('en-IN') : firstSign;
+
+        return `
+          <tr>
+            <td>
+              <div style="display:flex;align-items:center;gap:10px;">
+                ${avatarHtml}
+                <div>
+                  <div style="font-weight:700;color:#fff;">${escapeHtml(u.full_name || 'Google User')}</div>
+                  <div style="font-size:0.74rem;color:var(--text-muted);text-transform:capitalize;">via ${escapeHtml(u.provider || 'google')}</div>
+                </div>
+              </div>
+            </td>
+            <td style="font-family:var(--font-mono);font-size:0.84rem;">${escapeHtml(u.email || '—')}</td>
+            <td><div style="display:flex;gap:6px;flex-wrap:wrap;">${badges.join('')}</div></td>
+            <td style="font-size:0.8rem;color:var(--text-secondary);white-space:nowrap;">${escapeHtml(firstSign)}</td>
+            <td style="font-size:0.8rem;color:#fff;white-space:nowrap;">${escapeHtml(lastSign)}</td>
+            <td>
+              ${
+                totalBk > 0
+                  ? `<button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.filterDatabaseByEmail('${escapeHtml(u.email)}')">View Passes →</button>`
+                  : `<span style="font-size:0.78rem;color:var(--text-muted);">No passes yet</span>`
+              }
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function downloadUsersExport() {
+    const rows = Array.isArray(googleUsersList) ? googleUsersList : [];
+    const headers = [
+      'email', 'full_name', 'provider', 'bookings_count',
+      'verified_bookings', 'pending_bookings', 'active_tickets',
+      'active_hold_amount', 'created_at', 'last_sign_in_at'
+    ];
+    const esc = (v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tedx-cs-academy-google-signins.csv';
+    a.click();
   }
 
   function renderBookingsTable() {
@@ -1614,6 +1771,9 @@ window.AdminApp = (() => {
     refresh: loadDashboard,
     switchTab,
     setBookingFilter,
+    setUserFilter,
+    filterDatabaseByEmail,
+    downloadUsersExport,
     viewProof,
     closeModal,
     openBulkVerifyModal,

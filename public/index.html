@@ -281,40 +281,60 @@
           <div id="signed-in-user-banner" class="signed-in-banner" style="display:none;"></div>
           <!-- STEP 1 -->
           <div id="step-panel-1">
-            <div class="form-grid" style="align-items:center;">
-              <div class="field">
-                <label for="step1-tier">Selected Ticket Tier <span class="req">*</span></label>
+            <div class="step1-grid">
+              <div class="step1-control-card">
+                <div class="step1-card-head">
+                  <label for="step1-tier">Selected Ticket Tier <span style="color:var(--ted-red);">*</span></label>
+                  <span class="step1-meta-pill" id="step1-tier-window-pill">Available Now</span>
+                </div>
                 <select id="step1-tier" class="select"></select>
+                <div class="step1-helper" id="step1-tier-helper">
+                  Includes full-day talks, live performances, lunch &amp; refreshments.
+                </div>
               </div>
-              <div class="field">
-                <label for="step1-qty">Number of Tickets (Max 5 per account) <span class="req">*</span></label>
-                <select id="step1-qty" class="select">
+
+              <div class="step1-control-card">
+                <div class="step1-card-head">
+                  <label for="step1-qty">Number of Tickets <span style="color:var(--ted-red);">*</span></label>
+                  <span class="step1-meta-pill muted" id="step1-qty-cap-pill">Max 5 per account</span>
+                </div>
+                <div class="qty-pill-group" id="step1-qty-pills" role="group" aria-label="Number of tickets">
+                  <button type="button" class="qty-pill active" data-qty="1" onclick="window.BookingApp.setQuantity(1)">1</button>
+                  <button type="button" class="qty-pill" data-qty="2" onclick="window.BookingApp.setQuantity(2)">2</button>
+                  <button type="button" class="qty-pill" data-qty="3" onclick="window.BookingApp.setQuantity(3)">3</button>
+                  <button type="button" class="qty-pill" data-qty="4" onclick="window.BookingApp.setQuantity(4)">4</button>
+                  <button type="button" class="qty-pill" data-qty="5" onclick="window.BookingApp.setQuantity(5)">5</button>
+                </div>
+                <select id="step1-qty" hidden>
                   <option value="1">1 Ticket</option>
                   <option value="2">2 Tickets</option>
                   <option value="3">3 Tickets</option>
                   <option value="4">4 Tickets</option>
                   <option value="5">5 Tickets</option>
                 </select>
+                <div class="step1-helper" id="step1-qty-helper">
+                  Select 1–5 seats for yourself or guests in one checkout.
+                </div>
               </div>
             </div>
             <div id="account-limit-notice" style="display:none;margin-top:14px;padding:12px 16px;border-radius:12px;font-size:0.86rem;"></div>
 
-            <div style="margin-top:22px;padding:20px;border-radius:16px;background:var(--bg-card);border:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+            <div class="order-summary-card">
               <div>
-                <div style="font-size:0.8rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">Order Summary</div>
-                <div style="font-size:1.15rem;font-weight:800;margin-top:4px;" id="summary-tier-label">—</div>
-                <div style="font-size:0.85rem;color:var(--text-secondary);" id="summary-zone-label">—</div>
+                <div style="font-size:0.74rem;color:var(--text-muted);font-weight:800;letter-spacing:0.09em;text-transform:uppercase;">Order Summary</div>
+                <div style="font-size:1.2rem;font-weight:800;margin-top:4px;color:#ffffff;" id="summary-tier-label">—</div>
+                <div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;" id="summary-zone-label">—</div>
               </div>
-              <div style="text-align:right;">
-                <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">Total Payable</div>
-                <div style="font-size:2.1rem;font-weight:900;color:var(--ted-red);" id="summary-total">₹0</div>
+              <div class="order-summary-right">
+                <div class="order-summary-total">
+                  <div style="font-size:0.74rem;color:var(--text-muted);font-weight:800;letter-spacing:0.09em;text-transform:uppercase;">Total Payable</div>
+                  <div style="font-size:2.05rem;font-weight:900;color:var(--ted-red);line-height:1.1;font-family:var(--font-mono);" id="summary-total">₹0</div>
+                  <div style="font-size:0.73rem;color:var(--text-muted);margin-top:3px;">+ unique paise assigned at Step 3</div>
+                </div>
+                <button type="button" id="step1-next-btn" class="btn btn-primary" onclick="window.BookingApp.nextToStep2()">
+                  Continue to Attendee Details →
+                </button>
               </div>
-            </div>
-
-            <div style="margin-top:24px;display:flex;justify-content:flex-end;">
-              <button type="button" id="step1-next-btn" class="btn btn-primary" onclick="window.BookingApp.nextToStep2()">
-                Continue to Attendee Details →
-              </button>
             </div>
           </div>
 

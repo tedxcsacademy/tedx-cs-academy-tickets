@@ -64,6 +64,9 @@
         </button>
         <button type="button" class="tab-btn" data-tab="database" onclick="window.AdminApp.switchTab('database')">Attendee Database</button>
         <button type="button" class="tab-btn" data-tab="scanner" onclick="window.AdminApp.switchTab('scanner')">Gate Scanner &amp; Verifier</button>
+        <button type="button" class="tab-btn" data-tab="users" onclick="window.AdminApp.switchTab('users')">
+          Google Sign-Ins <span id="users-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
+        </button>
         <button type="button" class="tab-btn" data-tab="settings" onclick="window.AdminApp.switchTab('settings')">Bank, QR &amp; Event Setup</button>
         <button type="button" class="tab-btn" data-tab="audit" onclick="window.AdminApp.switchTab('audit')">Analytics &amp; Audit</button>
       </div>
@@ -231,7 +234,40 @@
         </div>
       </section>
 
-      <!-- TAB 4: BANK, QR & EVENT SETTINGS -->
+      <!-- TAB 4: GOOGLE SIGN-INS DIRECTORY -->
+      <section id="tab-users" class="admin-tab-panel" style="display:none;">
+        <div class="stats-row" id="users-stats-row" style="margin-bottom:16px;"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-primary user-filter-btn" data-ufilter="ALL" onclick="window.AdminApp.setUserFilter('ALL')">All Accounts</button>
+            <button type="button" class="btn btn-sm btn-secondary user-filter-btn" data-ufilter="BOOKED" onclick="window.AdminApp.setUserFilter('BOOKED')">Booked / Paid</button>
+            <button type="button" class="btn btn-sm btn-secondary user-filter-btn" data-ufilter="NOT_BOOKED" onclick="window.AdminApp.setUserFilter('NOT_BOOKED')">Signed In Only (No Booking)</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadUsersExport()">⬇ Export Logins CSV</button>
+            <input id="users-search" class="input" style="max-width:260px;" placeholder="Search Google name or email..." />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Google Account</th>
+                <th>Email</th>
+                <th>Booking &amp; Checkout Status</th>
+                <th>First Sign-In</th>
+                <th>Last Active</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: BANK, QR & EVENT SETTINGS -->
       <section id="tab-settings" class="admin-tab-panel" style="display:none;">
         <div class="payment-grid">
           <!-- Bank & QR Setup -->

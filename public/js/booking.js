@@ -167,6 +167,9 @@ window.BookingApp = (() => {
 
   function updateQtyControlForAccount() {
     const qtySelect = document.getElementById('step1-qty');
+    const pillsWrap = document.getElementById('step1-qty-pills');
+    const capPill = document.getElementById('step1-qty-cap-pill');
+    const qtyHelper = document.getElementById('step1-qty-helper');
     const notice = document.getElementById('account-limit-notice');
     if (!qtySelect) return;
 
@@ -175,6 +178,8 @@ window.BookingApp = (() => {
       qtySelect.innerHTML = '<option value="0" disabled selected>Limit Reached (5 / 5 booked)</option>';
       qtySelect.disabled = true;
       quantity = 0;
+      if (capPill) capPill.textContent = '5 / 5 booked';
+      if (qtyHelper) qtyHelper.textContent = 'Account limit reached (max 5 passes per Google account).';
       if (notice) {
         notice.style.display = 'block';
         notice.style.background = 'var(--crimson-bg)';
@@ -190,6 +195,15 @@ window.BookingApp = (() => {
       }).join('');
       if (quantity < 1 || quantity > remainingAllowed) quantity = 1;
       qtySelect.value = String(quantity);
+      if (capPill) {
+        capPill.textContent = userBookedCount > 0 ? `${remainingAllowed} more allowed` : 'Max 5 per account';
+      }
+      if (qtyHelper) {
+        qtyHelper.textContent =
+          quantity === 1
+            ? 'Booking 1 pass — you can select up to 5 seats in one checkout.'
+            : `Booking ${quantity} passes together with one UPI transfer.`;
+      }
 
       if (notice) {
         if (userBookedCount > 0) {
@@ -203,7 +217,29 @@ window.BookingApp = (() => {
         }
       }
     }
+
+    if (pillsWrap) {
+      pillsWrap.querySelectorAll('.qty-pill').forEach((btn) => {
+        const n = Number(btn.dataset.qty);
+        const allowed = n <= remainingAllowed && remainingAllowed > 0;
+        btn.disabled = !allowed;
+        btn.classList.toggle('active', allowed && n === quantity);
+      });
+    }
     updateStep1Summary();
+  }
+
+  function setQuantity(n) {
+    const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
+    const target = Number(n);
+    if (!Number.isFinite(target) || target < 1 || target > remainingAllowed) return;
+    if (target !== quantity) {
+      releasePaiseHold();
+    }
+    quantity = target;
+    const qtySelect = document.getElementById('step1-qty');
+    if (qtySelect) qtySelect.value = String(quantity);
+    updateQtyControlForAccount();
   }
 
   function applyAuthState(user) {
@@ -495,7 +531,11 @@ window.BookingApp = (() => {
   function updateStep1Summary() {
     const tier = getSelectedTier();
     const nextBtn = document.getElementById('step1-next-btn');
+    const tierWinPill = document.getElementById('step1-tier-window-pill');
+    const tierHelper = document.getElementById('step1-tier-helper');
     if (!tier) {
+      if (tierWinPill) tierWinPill.textContent = 'Closed';
+      if (tierHelper) tierHelper.textContent = 'Ticket registration is currently closed.';
       document.getElementById('summary-tier-label').textContent = 'Registration Closed';
       document.getElementById('summary-zone-label').textContent = 'Ticket sales are currently closed.';
       document.getElementById('summary-total').textContent = '—';
@@ -503,6 +543,12 @@ window.BookingApp = (() => {
       return;
     }
     const st = getTierWindowState(tier);
+    if (tierWinPill) {
+      tierWinPill.textContent = tier.windowLabel ? `${tier.windowLabel} • ${st.label}` : st.label;
+    }
+    if (tierHelper) {
+      tierHelper.textContent = tier.description || 'Includes full-day talks, live performances, lunch & refreshments.';
+    }
     const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
     const effectiveQty = remainingAllowed === 0 ? 0 : quantity;
     const total = Number(tier.price) * effectiveQty;
@@ -1590,6 +1636,7 @@ window.BookingApp = (() => {
 
   return {
     selectTier,
+    setQuantity,
     goStep,
     nextToStep2,
     nextToStep3,
