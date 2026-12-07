@@ -258,6 +258,8 @@ window.BookingApp = (() => {
 
     if (!user) {
       userBookedCount = 0;
+      releasePaiseHold(false);
+      setPaymentExpiredUi(false);
       gate.style.display = 'block';
       flow.style.display = 'none';
       document.getElementById('gate-brand-lockup').innerHTML = renderLockup(config?.event || {});
@@ -1105,21 +1107,32 @@ window.BookingApp = (() => {
     }, 1000);
   }
 
+  function clearScreenshotSelection() {
+    screenshotFile = null;
+    const fileInput = document.getElementById('pay-screenshot');
+    const previewImg = document.getElementById('screenshot-preview-img');
+    const ph = document.getElementById('screenshot-placeholder');
+    const pw = document.getElementById('screenshot-preview-wrap');
+    if (fileInput) fileInput.value = '';
+    if (previewImg) {
+      previewImg.removeAttribute('src');
+      previewImg.style.display = 'none';
+    }
+    if (ph) ph.style.display = 'block';
+    if (pw) pw.style.display = 'none';
+  }
+
   function cancelPayment() {
     if (!window.confirm('Cancel this payment and release your reserved amount? No booking will be submitted.')) {
       return;
     }
     releasePaiseHold(true);
     setPaymentExpiredUi(false);
-    screenshotFile = null;
+    clearScreenshotSelection();
     const utrEl = document.getElementById('pay-utr');
     const noteEl = document.getElementById('pay-note');
-    const ph = document.getElementById('screenshot-placeholder');
-    const pw = document.getElementById('screenshot-preview-wrap');
     if (utrEl) utrEl.value = '';
     if (noteEl) noteEl.value = '';
-    if (ph) ph.style.display = 'block';
-    if (pw) pw.style.display = 'none';
     goStep(1);
     toast('Payment cancelled and unique paise slot released.');
   }
@@ -1649,15 +1662,13 @@ window.BookingApp = (() => {
   function resetBooking() {
     attendeesDraft = [];
     quantity = 1;
-    screenshotFile = null;
     releasePaiseHold();
     setPaymentExpiredUi(false);
+    clearScreenshotSelection();
     document.getElementById('step1-qty').value = '1';
     updateQtyControlForAccount();
     document.getElementById('pay-utr').value = '';
     document.getElementById('pay-note').value = '';
-    document.getElementById('screenshot-placeholder').style.display = 'block';
-    document.getElementById('screenshot-preview-wrap').style.display = 'none';
     goStep(1);
     updateStep1Summary();
   }

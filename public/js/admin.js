@@ -695,8 +695,19 @@ window.AdminApp = (() => {
       });
       toast(`Verified ${ids.length} booking(s)!`, 'success');
       closeModal();
+      let sentCount = 0;
+      let queuedCount = 0;
       for (const id of ids) {
-        sendTicketEmail({ bookingId: id, silent: true });
+        const res = await sendTicketEmail({ bookingId: id, silent: true, skipReload: true });
+        sentCount += Number(res?.sent || 0);
+        queuedCount += Number(res?.queued || 0);
+      }
+      if (sentCount > 0) {
+        toast(`Verified ${ids.length} booking(s) & sent ${sentCount} E-Ticket email(s).`, 'success');
+      } else if (queuedCount > 0) {
+        toast(`Verified ${ids.length} booking(s); ${queuedCount} E-Ticket email(s) queued.`, 'success');
+      } else {
+        toast(`Verified ${ids.length} booking(s)!`, 'success');
       }
       await loadDashboard();
     } catch (err) {
@@ -708,7 +719,7 @@ window.AdminApp = (() => {
     }
   }
 
-  async function sendTicketEmail({ bookingId = null, ticketId = null, forceResend = false, silent = false } = {}) {
+  async function sendTicketEmail({ bookingId = null, ticketId = null, forceResend = false, silent = false, skipReload = false } = {}) {
     try {
       const session = await SB.getSession();
       const token = session?.access_token;
@@ -731,8 +742,8 @@ window.AdminApp = (() => {
       }
       if (!silent) {
         toast(data.message || 'E-Ticket email processed.', 'success');
-        await loadDashboard();
-      } else if (data.sent > 0) {
+        if (!skipReload) await loadDashboard();
+      } else if (data.sent > 0 && !skipReload) {
         toast(data.message, 'success');
         await loadDashboard();
       }
@@ -766,8 +777,13 @@ window.AdminApp = (() => {
         details: { verified_at: now }
       });
 
-      toast('Payment verified! E-Tickets are now active.', 'success');
-      sendTicketEmail({ bookingId: id, silent: true });
+      toast('Payment verified! Sending E-Ticket email...', 'success');
+      const emailRes = await sendTicketEmail({ bookingId: id, silent: true, skipReload: true });
+      if (emailRes?.sent > 0) {
+        toast(emailRes.message || `Verified & sent ${emailRes.sent} E-Ticket email(s).`, 'success');
+      } else if (emailRes?.queued > 0) {
+        toast('Payment verified! E-Ticket email queued for Gmail sender.', 'success');
+      }
       await loadDashboard();
     } catch (err) {
       if (err?.message?.includes('idx_bookings_unique_verified_paise')) {

@@ -548,30 +548,43 @@ async function fetchPendingVerifiedEmailPayloads(env, sbUrl, sbSecret, { booking
 }
 
 async function markTicketsEmailSent(sbUrl, sbSecret, payloads, actor = 'gmail-auto-mailer') {
-  if (!Array.isArray(payloads) || payloads.length === 0) return;
+  if (!Array.isArray(payloads) || payloads.length === 0) return 0;
   const sbHeaders = {
     apikey: sbSecret,
     Authorization: `Bearer ${sbSecret}`,
     'Content-Type': 'application/json'
   };
   const now = new Date().toISOString();
+  const marked = [];
   for (const p of payloads) {
-    await fetch(`${sbUrl}/rest/v1/tickets?id=eq.${p.ticketRowId}`, {
-      method: 'PATCH',
-      headers: sbHeaders,
-      body: JSON.stringify({ email_sent_at: now, email_sent_to: p.to })
-    });
+    const rowId = Number(p?.ticketRowId);
+    if (!Number.isInteger(rowId) || rowId <= 0) continue;
+    try {
+      const patchRes = await fetch(`${sbUrl}/rest/v1/tickets?id=eq.${rowId}`, {
+        method: 'PATCH',
+        headers: sbHeaders,
+        body: JSON.stringify({ email_sent_at: now, email_sent_to: p.to || null })
+      });
+      if (patchRes.ok) {
+        marked.push(p);
+      }
+    } catch {
+      // Leave unmarked so the next scheduled sweep retries this ticket
+    }
   }
-  await fetch(`${sbUrl}/rest/v1/audit_logs`, {
-    method: 'POST',
-    headers: sbHeaders,
-    body: JSON.stringify({
-      action: 'TICKET_EMAIL_SENT',
-      actor,
-      target_id: payloads.map((x) => x.ticketId).join(', ').slice(0, 120),
-      details: { count: payloads.length, recipients: payloads.map((x) => x.to) }
-    })
-  });
+  if (marked.length > 0) {
+    await fetch(`${sbUrl}/rest/v1/audit_logs`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify({
+        action: 'TICKET_EMAIL_SENT',
+        actor,
+        target_id: marked.map((x) => x.ticketId || x.ticketRowId).join(', ').slice(0, 120),
+        details: { count: marked.length, recipients: marked.map((x) => x.to) }
+      })
+    }).catch(() => {});
+  }
+  return marked.length;
 }
 
 async function dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, opts = {}) {
@@ -594,15 +607,40 @@ async function dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, opts = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         secret: env.BANK_WEBHOOK_SECRET || '',
+        forceResend: Boolean(opts.includeAlreadySent),
         emails: payloads
       })
     });
     const out = await res.json().catch(() => ({}));
-    if (!res.ok || out.ok === false) {
+    const sentRowIds = Array.isArray(out.sentRowIds)
+      ? new Set(out.sentRowIds.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))
+      : null;
+    const confirmedPayloads = sentRowIds
+      ? payloads.filter((p) => sentRowIds.has(Number(p.ticketRowId)))
+      : out.ok !== false && res.ok
+      ? payloads
+      : [];
+
+    if (confirmedPayloads.length > 0) {
+      await markTicketsEmailSent(sbUrl, sbSecret, confirmedPayloads, 'gmail-webhook');
+    }
+
+    const failedCount = Math.max(0, Number(out.failedCount || 0));
+    if ((!res.ok || out.ok === false) && confirmedPayloads.length === 0) {
       return { ok: false, sent: 0, queued: payloads.length, error: out.error || `Gmail webhook HTTP ${res.status}` };
     }
-    await markTicketsEmailSent(sbUrl, sbSecret, payloads, 'gmail-webhook');
-    return { ok: true, sent: payloads.length, queued: 0, message: `Sent ${payloads.length} E-Ticket email(s) from tedxcsacademy@gmail.com.` };
+
+    const remaining = Math.max(0, payloads.length - confirmedPayloads.length);
+    return {
+      ok: failedCount === 0 && res.ok && out.ok !== false,
+      sent: confirmedPayloads.length,
+      queued: remaining,
+      ...(failedCount > 0 ? { error: `${failedCount} E-Ticket email(s) failed and remain queued.` } : {}),
+      message:
+        remaining > 0
+          ? `Sent ${confirmedPayloads.length} E-Ticket email(s); ${remaining} remain queued.`
+          : `Sent ${confirmedPayloads.length} E-Ticket email(s) from tedxcsacademy@gmail.com.`
+    };
   } catch (err) {
     return { ok: false, sent: 0, queued: payloads.length, error: err.message };
   }
@@ -915,8 +953,8 @@ export default {
 
         const body = await request.json().catch(() => ({}));
         const items = Array.isArray(body.items) ? body.items : [];
-        await markTicketsEmailSent(sbUrl, sbSecret, items, 'gmail-apps-script');
-        return json({ ok: true, marked: items.length });
+        const marked = await markTicketsEmailSent(sbUrl, sbSecret, items, 'gmail-apps-script');
+        return json({ ok: true, marked });
       }
 
       // Admin-triggered E-Ticket Email Dispatch (from Admin Dashboard after Verify or Resend Email)
@@ -1003,23 +1041,40 @@ export default {
           Prefer: 'return=representation'
         };
 
-        let filterQuery = '';
+        let target = null;
         if (bookingRef) {
-          filterQuery = `booking_ref=eq.${encodeURIComponent(bookingRef)}`;
+          const findRes = await fetch(
+            `${sbUrl}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(bookingRef)}&order=id.desc&limit=1`,
+            { headers: sbHeaders }
+          );
+          const found = await findRes.json();
+          target = Array.isArray(found) ? found[0] : null;
         } else if (utr) {
-          filterQuery = `utr_number=ilike.${encodeURIComponent(utr)}`;
+          const findRes = await fetch(
+            `${sbUrl}/rest/v1/bookings?utr_number=ilike.${encodeURIComponent(utr)}&order=id.desc&limit=1`,
+            { headers: sbHeaders }
+          );
+          const found = await findRes.json();
+          target = Array.isArray(found) ? found[0] : null;
         } else if (buyerEmail) {
-          filterQuery = `primary_email=eq.${encodeURIComponent(buyerEmail)}&status=eq.PENDING_VERIFICATION`;
-          if (amount > 0) filterQuery += `&total_amount=eq.${Math.round(amount)}`;
+          const findRes = await fetch(
+            `${sbUrl}/rest/v1/bookings?primary_email=eq.${encodeURIComponent(buyerEmail)}&status=eq.PENDING_VERIFICATION&order=id.desc&limit=10`,
+            { headers: sbHeaders }
+          );
+          const found = await findRes.json();
+          const list = Array.isArray(found) ? found : [];
+          if (amount > 0) {
+            const isWholeRupees = Math.abs(amount - Math.round(amount)) < 0.001;
+            target =
+              list.find((b) => Math.abs(Number(b.total_amount) - amount) <= 0.015) ||
+              (isWholeRupees ? list.find((b) => Math.floor(Number(b.total_amount)) === Math.round(amount)) : null) ||
+              null;
+          } else {
+            target = list[0] || null;
+          }
         } else {
           return json({ error: 'Webhook missing booking_ref, utr, or email to match order.' }, 400);
         }
-
-        const findRes = await fetch(`${sbUrl}/rest/v1/bookings?${filterQuery}&order=id.desc&limit=1`, {
-          headers: sbHeaders
-        });
-        const found = await findRes.json();
-        const target = Array.isArray(found) ? found[0] : null;
         if (!target) {
           return json({ ok: true, matched: false, message: 'No matching pending booking found.' });
         }

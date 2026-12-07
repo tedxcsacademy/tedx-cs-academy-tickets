@@ -55,12 +55,21 @@ function sendSingleTicketEmailItem(item) {
     Logger.log('QR fetch warning: ' + e);
   }
 
-  GmailApp.sendEmail(item.to, item.subject, item.textBody || 'Your TEDx E-Ticket is confirmed.', {
+  let htmlBody = String(item.html || '');
+  if (!inlineImages.ticketqr && item.qrPngUrl) {
+    htmlBody = htmlBody.replace(/src="cid:ticketqr"/g, `src="${item.qrPngUrl}"`);
+  }
+
+  const options = {
     name: 'TEDx CS Academy Organising Team',
     replyTo: 'tedxcsacademy@gmail.com',
-    htmlBody: item.html,
-    inlineImages: inlineImages
-  });
+    htmlBody
+  };
+  if (inlineImages.ticketqr) {
+    options.inlineImages = inlineImages;
+  }
+
+  GmailApp.sendEmail(item.to, item.subject || 'Your Official TEDx CS Academy Pass', item.textBody || 'Your TEDx E-Ticket is confirmed.', options);
   return true;
 }
 
@@ -68,6 +77,8 @@ function sendSingleTicketEmailItem(item) {
  * Instant Web App endpoint called by Cloudflare Worker (/api/send-ticket-email, /api/webhooks/bank)
  */
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let lockAcquired = false;
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!BANK_WEBHOOK_SECRET || body.secret !== BANK_WEBHOOK_SECRET) {
@@ -75,16 +86,58 @@ function doPost(e) {
         ContentService.MimeType.JSON
       );
     }
+
+    lock.waitLock(15000);
+    lockAcquired = true;
+
+    const forceResend = Boolean(body.forceResend);
+    const cache = CacheService.getScriptCache();
     const list = Array.isArray(body.emails) ? body.emails : [];
+    const sentRowIds = [];
+    const errors = [];
     let sent = 0;
+
     for (const item of list) {
-      if (sendSingleTicketEmailItem(item)) sent++;
+      const rowId = Number(item && item.ticketRowId);
+      const hasValidRowId = Number.isInteger(rowId) && rowId > 0;
+      const cacheKey = hasValidRowId ? `tedx_sent_row_${rowId}` : '';
+      if (!forceResend && cacheKey && cache.get(cacheKey)) {
+        sent++;
+        sentRowIds.push(rowId);
+        continue;
+      }
+      try {
+        if (sendSingleTicketEmailItem(item)) {
+          sent++;
+          if (hasValidRowId) {
+            cache.put(cacheKey, '1', 300);
+            sentRowIds.push(rowId);
+          }
+        }
+      } catch (err) {
+        errors.push({ ticketId: item && item.ticketId, error: String(err) });
+      }
     }
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, sent })).setMimeType(ContentService.MimeType.JSON);
+
+    return ContentService.createTextOutput(
+      JSON.stringify({
+        ok: errors.length === 0 || sent > 0,
+        sent,
+        sentRowIds,
+        failedCount: errors.length,
+        errors
+      })
+    ).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(
       ContentService.MimeType.JSON
     );
+  } finally {
+    if (lockAcquired) {
+      try {
+        lock.releaseLock();
+      } catch (e) {}
+    }
   }
 }
 
@@ -93,36 +146,53 @@ function doPost(e) {
  */
 function sendPendingVerifiedTicketEmails() {
   if (!BANK_WEBHOOK_SECRET || BANK_WEBHOOK_SECRET === 'REPLACE_WITH_YOUR_SECRET') return;
-  const res = UrlFetchApp.fetch(`${SITE_BASE_URL}/api/tickets/pending-emails`, {
-    method: 'get',
-    muteHttpExceptions: true,
-    headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET }
-  });
-  if (res.getResponseCode() !== 200) return;
-
-  const data = JSON.parse(res.getContentText() || '{}');
-  const pending = Array.isArray(data.emails) ? data.emails : [];
-  if (pending.length === 0) return;
-
-  const sentItems = [];
-  for (const item of pending) {
-    try {
-      if (sendSingleTicketEmailItem(item)) {
-        sentItems.push({ ticketRowId: item.ticketRowId, ticketId: item.ticketId, to: item.to });
-      }
-    } catch (err) {
-      Logger.log(`Failed sending ticket ${item.ticketId} to ${item.to}: ${err}`);
-    }
-  }
-
-  if (sentItems.length > 0) {
-    UrlFetchApp.fetch(`${SITE_BASE_URL}/api/tickets/mark-email-sent`, {
-      method: 'post',
-      contentType: 'application/json',
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const res = UrlFetchApp.fetch(`${SITE_BASE_URL}/api/tickets/pending-emails`, {
+      method: 'get',
       muteHttpExceptions: true,
-      headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET },
-      payload: JSON.stringify({ items: sentItems })
+      headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET }
     });
+    if (res.getResponseCode() !== 200) return;
+
+    const data = JSON.parse(res.getContentText() || '{}');
+    const pending = Array.isArray(data.emails) ? data.emails : [];
+    if (pending.length === 0) return;
+
+    const cache = CacheService.getScriptCache();
+    const sentItems = [];
+    for (const item of pending) {
+      const rowId = Number(item && item.ticketRowId);
+      const hasValidRowId = Number.isInteger(rowId) && rowId > 0;
+      const cacheKey = hasValidRowId ? `tedx_sent_row_${rowId}` : '';
+      if (cacheKey && cache.get(cacheKey)) {
+        sentItems.push({ ticketRowId: item.ticketRowId, ticketId: item.ticketId, to: item.to });
+        continue;
+      }
+      try {
+        if (sendSingleTicketEmailItem(item)) {
+          if (cacheKey) cache.put(cacheKey, '1', 300);
+          sentItems.push({ ticketRowId: item.ticketRowId, ticketId: item.ticketId, to: item.to });
+        }
+      } catch (err) {
+        Logger.log(`Failed sending ticket ${item.ticketId} to ${item.to}: ${err}`);
+      }
+    }
+
+    if (sentItems.length > 0) {
+      UrlFetchApp.fetch(`${SITE_BASE_URL}/api/tickets/mark-email-sent`, {
+        method: 'post',
+        contentType: 'application/json',
+        muteHttpExceptions: true,
+        headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET },
+        payload: JSON.stringify({ items: sentItems })
+      });
+    }
+  } finally {
+    try {
+      lock.releaseLock();
+    } catch (e) {}
   }
 }
 
