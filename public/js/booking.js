@@ -18,6 +18,7 @@ window.BookingApp = (() => {
   let lockedPayableAmount = null;
   let lockedHoldExpiresAt = null;
   let paiseHoldTimer = null;
+  let submitInFlight = false;
 
   const CATEGORY_OPTIONS = [
     'CS Academy Student',
@@ -809,6 +810,8 @@ window.BookingApp = (() => {
         if (field === 'category') {
           if (e.target.value === 'CS Academy Student' && !attendeesDraft[idx].institution) {
             attendeesDraft[idx].institution = 'CS Academy';
+          } else if (e.target.value !== 'CS Academy Student' && attendeesDraft[idx].institution === 'CS Academy') {
+            attendeesDraft[idx].institution = '';
           }
           renderAttendeeForms();
         }
@@ -878,9 +881,20 @@ window.BookingApp = (() => {
       return;
     }
     const selTier = getSelectedTier();
-    if (step >= 2 && (!selTier || !getTierWindowState(selTier).open)) {
-      toast(selTier ? `${selTier.name} (${getTierWindowState(selTier).label}).` : 'No active pass is currently open.');
-      return;
+    if (step >= 2) {
+      const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
+      if (remainingAllowed <= 0 || quantity < 1 || quantity > remainingAllowed) {
+        toast(`Maximum ${MAX_TICKETS_PER_ACCOUNT} tickets allowed per Google account.`);
+        return;
+      }
+      if (!selTier || !getTierWindowState(selTier).open) {
+        toast(selTier ? `${selTier.name} (${getTierWindowState(selTier).label}).` : 'No active pass is currently open.');
+        return;
+      }
+      if (selTier.remaining < quantity) {
+        toast('Not enough seats available for that quantity.');
+        return;
+      }
     }
     if (step === 3 && !validateStep2()) {
       return;
@@ -1219,13 +1233,25 @@ window.BookingApp = (() => {
   }
 
   async function submitBooking() {
+    if (submitInFlight) return;
     if (!currentUser) {
       toast('Please sign in with Google first.');
       return;
     }
 
+    if (quantity < 1 || quantity > MAX_TICKETS_PER_ACCOUNT) {
+      toast('Please select a valid ticket quantity (1–5).');
+      goStep(1);
+      return;
+    }
+
     if (!validateStep2()) {
       goStep(2);
+      return;
+    }
+    if (attendeesDraft.length < 1 || attendeesDraft.length > MAX_TICKETS_PER_ACCOUNT) {
+      toast('Please select a valid ticket quantity (1–5).');
+      goStep(1);
       return;
     }
 
@@ -1255,21 +1281,43 @@ window.BookingApp = (() => {
     }
 
     const btn = document.getElementById('submit-booking-btn');
+    submitInFlight = true;
     btn.disabled = true;
     btn.textContent = 'Submitting & Generating E-Tickets...';
 
     try {
-      // 0. Re-verify per-account max 5 ticket limit live in Supabase
-      const { count: liveOwnedCount, error: cntErr } = await SB.client
-        .from('tickets')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', currentUser.id)
-        .in('status', ['PENDING_VERIFICATION', 'VERIFIED']);
+      // 0a. Re-verify per-account max 5 ticket limit AND live seat availability in Supabase
+      const [
+        { count: liveOwnedCount, error: cntErr },
+        { data: liveCounts, error: seatsErr }
+      ] = await Promise.all([
+        SB.client
+          .from('tickets')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', currentUser.id)
+          .in('status', ['PENDING_VERIFICATION', 'VERIFIED']),
+        SB.client.rpc('get_tier_counts')
+      ]);
       if (!cntErr && typeof liveOwnedCount === 'number') {
         userBookedCount = liveOwnedCount;
         if (liveOwnedCount + attendeesDraft.length > MAX_TICKETS_PER_ACCOUNT) {
           throw new Error(
             `Maximum ${MAX_TICKETS_PER_ACCOUNT} tickets allowed per Google account. You already have ${liveOwnedCount} ticket(s).`
+          );
+        }
+      }
+      if (!seatsErr && Array.isArray(liveCounts)) {
+        const countMap = {};
+        for (const c of liveCounts) countMap[c.tier_id] = Number(c.booked_count || 0);
+        const totalCap = Number(config?.event?.totalCapacity || 100);
+        const totalSold = Object.values(countMap).reduce((s, n) => s + n, 0);
+        const tierRem = Math.max(0, Number(tier.quota || 0) - (countMap[tier.id] || 0));
+        const liveRemaining = Math.min(tierRem, Math.max(0, totalCap - totalSold));
+        if (liveRemaining < attendeesDraft.length) {
+          throw new Error(
+            liveRemaining === 0
+              ? `${tier.name} is now sold out.`
+              : `Only ${liveRemaining} seat(s) remaining right now.`
           );
         }
       }
@@ -1409,6 +1457,7 @@ window.BookingApp = (() => {
     } catch (err) {
       toast(err.message || 'Submission failed.');
     } finally {
+      submitInFlight = false;
       btn.disabled = false;
       btn.textContent = 'Confirm Payment & Submit Registration →';
     }

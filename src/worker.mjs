@@ -683,17 +683,29 @@ export default {
         if (utr && String(target.utr_number || '').startsWith('PAISE-')) {
           patchBody.utr_number = utr;
         }
-        await fetch(`${sbUrl}/rest/v1/bookings?id=eq.${target.id}`, {
+        const patchBkRes = await fetch(`${sbUrl}/rest/v1/bookings?id=eq.${target.id}&status=eq.PENDING_VERIFICATION`, {
           method: 'PATCH',
           headers: sbHeaders,
           body: JSON.stringify(patchBody)
         });
+        if (!patchBkRes.ok) {
+          const errText = await patchBkRes.text();
+          return json({ ok: false, error: `Failed to verify booking in Supabase: ${errText}` }, patchBkRes.status >= 400 ? patchBkRes.status : 500);
+        }
+        const updatedBookings = await patchBkRes.json();
+        if (!Array.isArray(updatedBookings) || updatedBookings.length === 0) {
+          return json({ ok: true, matched: false, message: 'Booking was already processed concurrently.' });
+        }
 
-        await fetch(`${sbUrl}/rest/v1/tickets?booking_id=eq.${target.id}`, {
+        const patchTkRes = await fetch(`${sbUrl}/rest/v1/tickets?booking_id=eq.${target.id}`, {
           method: 'PATCH',
           headers: sbHeaders,
           body: JSON.stringify({ status: 'VERIFIED' })
         });
+        if (!patchTkRes.ok) {
+          const errText = await patchTkRes.text();
+          return json({ ok: false, error: `Booking verified but ticket update failed: ${errText}` }, 500);
+        }
 
         await fetch(`${sbUrl}/rest/v1/audit_logs`, {
           method: 'POST',
@@ -740,8 +752,14 @@ export default {
       }
 
       if (method === 'GET' && pathname === '/api/upi-qr') {
-        const bank = await getSetting(db, 'bank', DEFAULT_CONFIG.bank);
-        const event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
+        let bank = DEFAULT_CONFIG.bank;
+        let event = DEFAULT_CONFIG.event;
+        try {
+          bank = await getSetting(db, 'bank', DEFAULT_CONFIG.bank);
+          event = await getSetting(db, 'event', DEFAULT_CONFIG.event);
+        } catch {
+          // Safe fallback to defaults if D1 settings table isn't initialized yet
+        }
         const amount = Number(url.searchParams.get('amount') || 0);
         const reqPa = sanitizeText(url.searchParams.get('pa') || '', 120);
         const pa = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(reqPa) ? reqPa : bank.upiId || 'kratheesh2021-1@okaxis';

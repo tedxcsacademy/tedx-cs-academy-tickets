@@ -115,8 +115,12 @@ window.TicketApp = (() => {
 
     try {
       if (currentUser) {
-        const clean = query.replace(/,/g, '');
+        const clean = query.replace(/[^A-Za-z0-9@._+\-\s]/g, '').trim();
         const norm = clean.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (clean.length < 3) {
+          resultsBox.innerHTML = '<div style="font-size:0.86rem;color:#fca5a5;">Enter at least 3 valid letters or digits to search.</div>';
+          return;
+        }
         const { data: rows, error } = await SB.client
           .from('tickets')
           .select('*, bookings(utr_number, payment_method, total_amount, quantity, rejection_reason, verified_at)')
@@ -145,7 +149,9 @@ window.TicketApp = (() => {
       if (!res.ok) throw new Error(data.error || 'Search failed.');
       const tickets = data.tickets || [];
       if (tickets.length === 0) {
-        resultsBox.innerHTML = '<div style="font-size:0.86rem;color:#fca5a5;">No matching tickets found.</div>';
+        resultsBox.innerHTML = currentUser
+          ? '<div style="font-size:0.86rem;color:#fca5a5;">No matching tickets found.</div>'
+          : '<div style="font-size:0.86rem;color:#fbbf24;">Please sign in with the Google account used for booking to view your E-Tickets.</div>';
         return;
       }
       if (tickets.length === 1) {
@@ -179,12 +185,18 @@ window.TicketApp = (() => {
       let qrDataUrl = '';
 
       if (currentUser) {
-        const norm = ticketId.toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const { data: row } = await SB.client
-          .from('tickets')
-          .select('*, bookings(utr_number, payment_method, total_amount, unit_price, quantity, payment_date, rejection_reason, verified_at)')
-          .or(`ticket_id.ilike.${ticketId},barcode_payload.ilike.${norm}`)
-          .maybeSingle();
+        const safeId = String(ticketId || '').replace(/[^A-Za-z0-9\-_]/g, '').trim();
+        const norm = safeId.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const orClauses = [];
+        if (safeId) orClauses.push(`ticket_id.ilike.${safeId}`);
+        if (norm) orClauses.push(`barcode_payload.ilike.${norm}`);
+        const { data: row } = orClauses.length
+          ? await SB.client
+              .from('tickets')
+              .select('*, bookings(utr_number, payment_method, total_amount, unit_price, quantity, payment_date, rejection_reason, verified_at)')
+              .or(orClauses.join(','))
+              .maybeSingle()
+          : { data: null };
 
         if (row) {
           const bk = Array.isArray(row.bookings) ? row.bookings[0] : row.bookings || {};
@@ -206,7 +218,17 @@ window.TicketApp = (() => {
       if (!ticket) {
         const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`);
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Ticket not found.');
+        if (!res.ok) {
+          if (pollTimer && res.status === 404) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          throw new Error(
+            currentUser
+              ? data.error || 'Ticket not found under your Google account.'
+              : 'Please sign in with Google above to view this E-Ticket.'
+          );
+        }
         ticket = data.ticket;
         if (data.event) eventCfg = data.event;
         qrPayload = data.qrPayload;

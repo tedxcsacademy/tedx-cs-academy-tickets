@@ -511,11 +511,13 @@ window.AdminApp = (() => {
     try {
       const now = new Date().toISOString();
       for (const id of ids) {
-        await SB.client
+        const { error: e1 } = await SB.client
           .from('bookings')
           .update({ status: 'VERIFIED', rejection_reason: null, verified_by: currentUser.email, verified_at: now })
           .eq('id', id);
-        await SB.client.from('tickets').update({ status: 'VERIFIED' }).eq('booking_id', id);
+        if (e1) throw e1;
+        const { error: e2 } = await SB.client.from('tickets').update({ status: 'VERIFIED' }).eq('booking_id', id);
+        if (e2) throw e2;
       }
       await SB.client.from('audit_logs').insert({
         actor_id: currentUser.id,
@@ -528,7 +530,11 @@ window.AdminApp = (() => {
       closeModal();
       await loadDashboard();
     } catch (err) {
-      toast(err.message);
+      if (err?.message?.includes('idx_bookings_unique_verified_paise')) {
+        toast('Another already-VERIFIED booking has this exact paise amount.');
+      } else {
+        toast(err.message);
+      }
     }
   }
 
@@ -912,12 +918,14 @@ window.AdminApp = (() => {
         }
       }
 
-      const norm = ticketIdQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const { data: initialRow, error: fetchErr } = await SB.client
-        .from('tickets')
-        .select('*')
-        .or(`ticket_id.ilike.${ticketIdQuery},barcode_payload.ilike.${norm}`)
-        .maybeSingle();
+      const safeId = String(ticketIdQuery || '').replace(/[^A-Za-z0-9\-_]/g, '').trim();
+      const norm = safeId.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const orClauses = [];
+      if (safeId) orClauses.push(`ticket_id.ilike.${safeId}`);
+      if (norm) orClauses.push(`barcode_payload.ilike.${norm}`);
+      const { data: initialRow, error: fetchErr } = orClauses.length
+        ? await SB.client.from('tickets').select('*').or(orClauses.join(',')).maybeSingle()
+        : { data: null, error: null };
 
       if (fetchErr) throw fetchErr;
 
@@ -1086,7 +1094,7 @@ window.AdminApp = (() => {
         ${
           valid
             ? `<div style="margin-top:16px;">
-                 <button type="button" class="btn btn-sm ${row.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(row.ticket_id)}', ${!row.checked_in}).then(() => window.AdminApp.verifyGateScan('${escapeHtml(row.ticket_id)}'))">
+                 <button type="button" class="btn btn-sm ${row.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckInFromCard('${escapeHtml(row.ticket_id)}', ${!row.checked_in})">
                    ${row.checked_in ? 'Undo Check-In' : 'Confirm Gate Check-In'}
                  </button>
                </div>`
@@ -1109,6 +1117,33 @@ window.AdminApp = (() => {
     } finally {
       scanInFlight = false;
     }
+  }
+
+  async function toggleCheckInFromCard(ticketId, nextState) {
+    await toggleCheckIn(ticketId, nextState);
+    const body = document.getElementById('gate-result-body');
+    const updated = (dashboardData?.tickets || []).find((x) => x.ticket_id === ticketId);
+    if (!body || !updated) return;
+    const ts = updated.checked_in_at ? new Date(updated.checked_in_at).toLocaleString('en-IN') : '';
+    body.innerHTML = `
+      <div style="padding:16px;border-radius:14px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.4);margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="font-size:1.05rem;">${updated.checked_in ? '✓ VERIFIED & CHECKED IN NOW' : '✓ VALID VERIFIED PASS (Check-in Undone)'}</strong>
+          ${statusBadge(updated.status, Boolean(updated.checked_in))}
+        </div>
+      </div>
+      <div style="display:grid;gap:8px;font-size:0.9rem;">
+        <div><span style="color:var(--text-muted);">Delegate:</span> <strong style="font-size:1.1rem;">${escapeHtml(updated.full_name)}</strong></div>
+        <div><span style="color:var(--text-muted);">Ticket ID:</span> <code style="font-family:var(--font-mono);">${escapeHtml(updated.ticket_id)}</code></div>
+        <div><span style="color:var(--text-muted);">Category:</span> ${escapeHtml(updated.category)} • ${escapeHtml(updated.institution || '—')}</div>
+        ${ts ? `<div><span style="color:var(--text-muted);">Checked In At:</span> ${escapeHtml(ts)}</div>` : ''}
+      </div>
+      <div style="margin-top:16px;">
+        <button type="button" class="btn btn-sm ${updated.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckInFromCard('${escapeHtml(updated.ticket_id)}', ${!updated.checked_in})">
+          ${updated.checked_in ? 'Undo Check-In' : 'Confirm Gate Check-In'}
+        </button>
+      </div>
+    `;
   }
 
   function updateTorchUi(supported) {
@@ -1590,6 +1625,7 @@ window.AdminApp = (() => {
     revokeTicket,
     deleteTicket,
     toggleCheckIn,
+    toggleCheckInFromCard,
     verifyGateScan,
     dismissScanOverlay,
     startCameraScanner,
