@@ -12,7 +12,7 @@
  *    Function: checkBankCreditEmails | Event: Time-driven -> Minutes timer -> Every minute.
  */
 
-const WEBHOOK_URL = 'https://tedxcs-academy.tedxcsacademy.workers.dev/api/webhooks/bank';
+const WEBHOOK_URL = 'https://tedxcsacademy.com/api/webhooks/bank';
 const BANK_WEBHOOK_SECRET = 'REPLACE_WITH_YOUR_SECRET';
 const PROCESSED_LABEL = 'TEDx_Verified';
 
