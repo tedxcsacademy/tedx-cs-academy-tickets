@@ -555,13 +555,23 @@ window.AdminApp = (() => {
           <div>${escapeHtml(t.tier_name)}</div>
           <div style="font-family:var(--font-mono);font-size:0.74rem;color:var(--text-muted);">UTR: ${escapeHtml(t.utr_number)}</div>
         </td>
-        <td>${statusBadge(t.status, Boolean(t.checked_in))}</td>
+        <td>
+          ${statusBadge(t.status, Boolean(t.checked_in))}
+          ${
+            t.status === 'VERIFIED'
+              ? t.email_sent_at
+                ? `<div style="font-size:0.72rem;color:#34d399;font-weight:700;margin-top:4px;">✉ Email Sent</div>`
+                : `<div style="font-size:0.72rem;color:var(--amber);font-weight:700;margin-top:4px;">✉ Email Pending</div>`
+              : ''
+          }
+        </td>
         <td>
           <div style="display:flex;flex-direction:column;gap:5px;">
             <a href="/ticket.html?id=${encodeURIComponent(t.ticket_id)}" target="_blank" class="btn btn-ghost btn-sm">E-Ticket</a>
             ${
               t.status === 'VERIFIED'
                 ? `<button type="button" class="btn btn-sm ${t.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(t.ticket_id)}', ${!t.checked_in})">${t.checked_in ? 'Undo Check-In' : 'Check In'}</button>
+                   <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.sendTicketEmail({ ticketId: '${escapeHtml(t.ticket_id)}', forceResend: ${Boolean(t.email_sent_at)} })">${t.email_sent_at ? '↻ Resend Email' : '✉ Send E-Ticket'}</button>
                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.revokeTicket(${Number(t.id)})">Revoke</button>`
                 : ''
             }
@@ -685,6 +695,9 @@ window.AdminApp = (() => {
       });
       toast(`Verified ${ids.length} booking(s)!`, 'success');
       closeModal();
+      for (const id of ids) {
+        sendTicketEmail({ bookingId: id, silent: true });
+      }
       await loadDashboard();
     } catch (err) {
       if (err?.message?.includes('idx_bookings_unique_verified_paise')) {
@@ -692,6 +705,41 @@ window.AdminApp = (() => {
       } else {
         toast(err.message);
       }
+    }
+  }
+
+  async function sendTicketEmail({ bookingId = null, ticketId = null, forceResend = false, silent = false } = {}) {
+    try {
+      const session = await SB.getSession();
+      const token = session?.access_token;
+      if (!token) {
+        if (!silent) toast('Admin session expired — please refresh.');
+        return null;
+      }
+      const res = await fetch('/api/send-ticket-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ bookingId, ticketId, forceResend })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (!silent) toast(data.error || 'Could not trigger E-Ticket email.');
+        return data;
+      }
+      if (!silent) {
+        toast(data.message || 'E-Ticket email processed.', 'success');
+        await loadDashboard();
+      } else if (data.sent > 0) {
+        toast(data.message, 'success');
+        await loadDashboard();
+      }
+      return data;
+    } catch (err) {
+      if (!silent) toast(err.message);
+      return null;
     }
   }
 
@@ -719,6 +767,7 @@ window.AdminApp = (() => {
       });
 
       toast('Payment verified! E-Tickets are now active.', 'success');
+      sendTicketEmail({ bookingId: id, silent: true });
       await loadDashboard();
     } catch (err) {
       if (err?.message?.includes('idx_bookings_unique_verified_paise')) {
@@ -1780,6 +1829,7 @@ window.AdminApp = (() => {
     scanBulkStatement,
     confirmBulkVerify,
     verifyBooking,
+    sendTicketEmail,
     rejectBooking,
     deleteBooking,
     revokeTicket,

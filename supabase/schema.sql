@@ -70,6 +70,8 @@ create table if not exists public.tickets (
     check (status in ('PENDING_VERIFICATION', 'VERIFIED', 'REJECTED')),
   checked_in boolean not null default false,
   checked_in_at timestamptz,
+  email_sent_at timestamptz,
+  email_sent_to text,
   created_at timestamptz not null default now()
 );
 
@@ -117,6 +119,9 @@ create index if not exists idx_tickets_booking_id on public.tickets(booking_id);
 create index if not exists idx_tickets_status on public.tickets(status);
 create index if not exists idx_tickets_email on public.tickets(lower(email));
 create index if not exists idx_tickets_barcode on public.tickets(upper(barcode_payload));
+create index if not exists idx_tickets_verified_unsent_email
+  on public.tickets(status, id)
+  where status = 'VERIFIED' and email_sent_at is null;
 
 -- 3. Explicit Data API Grants
 grant usage on schema public to anon, authenticated;

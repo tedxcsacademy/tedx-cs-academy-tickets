@@ -1,27 +1,124 @@
 /**
- * TEDx CS Academy Coimbatore — Free (₹0 Fee) Bank Credit Email Auto-Verifier
+ * TEDx CS Academy Coimbatore — Free (₹0 Fee) Gmail E-Ticket Mailer + Bank Verifier
+ * Runs directly inside tedxcsacademy@gmail.com via Google Apps Script.
  *
- * Setup (2 minutes):
- * 1. On the teacher's Gmail: create ONE filter matching bank credit emails
- *    (e.g. from bank alert sender AND "credited" OR "UPI") and set it to
- *    Forward ONLY those alerts to tedxcsacademy@gmail.com.
- * 2. Sign in to https://script.google.com as tedxcsacademy@gmail.com -> New Project.
- * 3. Paste this entire script, set BANK_WEBHOOK_SECRET below (same secret as
- *    Cloudflare Worker secret BANK_WEBHOOK_SECRET), and save.
- * 4. Click Triggers (clock icon) -> Add Trigger:
- *    Function: checkBankCreditEmails | Event: Time-driven -> Minutes timer -> Every minute.
+ * What this script handles automatically:
+ * 1. Sends official Corporate House Style TEDx E-Ticket emails (with inline QR) from
+ *    "TEDx CS Academy Organising Team <tedxcsacademy@gmail.com>" as soon as payment
+ *    is VERIFIED (both via instant Web App webhook push AND 1-minute safety sweep).
+ * 2. Scans forwarded bank credit alert emails to auto-verify pending UPI bookings.
+ *
+ * Setup (2 minutes, once):
+ * 1. Sign in to https://script.google.com as tedxcsacademy@gmail.com -> New Project.
+ * 2. Paste this entire file and set BANK_WEBHOOK_SECRET below to match Cloudflare Worker.
+ * 3. Click Triggers (clock icon) -> Add Trigger:
+ *      Function: runTedxGmailAutomation | Event: Time-driven -> Minutes timer -> Every minute.
+ * 4. (Optional for instant 2-sec sending when clicking Verify in Admin):
+ *      Deploy -> New deployment -> Web app (Execute as: Me, Access: Anyone) ->
+ *      Copy Web App URL and save it as Cloudflare Worker Secret: GMAIL_WEBHOOK_URL.
  */
 
-const WEBHOOK_URL = 'https://tedxcsacademy.com/api/webhooks/bank';
+const SITE_BASE_URL = 'https://tedxcsacademy.com';
 const BANK_WEBHOOK_SECRET = 'REPLACE_WITH_YOUR_SECRET';
 const PROCESSED_LABEL = 'TEDx_Verified';
 
+function runTedxGmailAutomation() {
+  sendPendingVerifiedTicketEmails();
+  checkBankCreditEmails();
+}
+
+function sendSingleTicketEmailItem(item) {
+  if (!item || !item.to || !item.html) return false;
+  let inlineImages = {};
+  try {
+    if (item.qrPngUrl) {
+      const qrRes = UrlFetchApp.fetch(item.qrPngUrl, { muteHttpExceptions: true });
+      if (qrRes.getResponseCode() === 200) {
+        const blob = qrRes.getBlob().setName(`${item.ticketId || 'ticket'}-qr.png`);
+        inlineImages = { ticketqr: blob };
+      }
+    }
+  } catch (e) {
+    Logger.log('QR fetch warning: ' + e);
+  }
+
+  GmailApp.sendEmail(item.to, item.subject, item.textBody || 'Your TEDx E-Ticket is confirmed.', {
+    name: 'TEDx CS Academy Organising Team',
+    replyTo: 'tedxcsacademy@gmail.com',
+    htmlBody: item.html,
+    inlineImages: inlineImages
+  });
+  return true;
+}
+
+/**
+ * Instant Web App endpoint called by Cloudflare Worker (/api/send-ticket-email, /api/webhooks/bank)
+ */
+function doPost(e) {
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!BANK_WEBHOOK_SECRET || body.secret !== BANK_WEBHOOK_SECRET) {
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Unauthorized secret' })).setMimeType(
+        ContentService.MimeType.JSON
+      );
+    }
+    const list = Array.isArray(body.emails) ? body.emails : [];
+    let sent = 0;
+    for (const item of list) {
+      if (sendSingleTicketEmailItem(item)) sent++;
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, sent })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(
+      ContentService.MimeType.JSON
+    );
+  }
+}
+
+/**
+ * 1-minute sweep: fetches any VERIFIED tickets whose email_sent_at is null and emails them.
+ */
+function sendPendingVerifiedTicketEmails() {
+  if (!BANK_WEBHOOK_SECRET || BANK_WEBHOOK_SECRET === 'REPLACE_WITH_YOUR_SECRET') return;
+  const res = UrlFetchApp.fetch(`${SITE_BASE_URL}/api/tickets/pending-emails`, {
+    method: 'get',
+    muteHttpExceptions: true,
+    headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET }
+  });
+  if (res.getResponseCode() !== 200) return;
+
+  const data = JSON.parse(res.getContentText() || '{}');
+  const pending = Array.isArray(data.emails) ? data.emails : [];
+  if (pending.length === 0) return;
+
+  const sentItems = [];
+  for (const item of pending) {
+    try {
+      if (sendSingleTicketEmailItem(item)) {
+        sentItems.push({ ticketRowId: item.ticketRowId, ticketId: item.ticketId, to: item.to });
+      }
+    } catch (err) {
+      Logger.log(`Failed sending ticket ${item.ticketId} to ${item.to}: ${err}`);
+    }
+  }
+
+  if (sentItems.length > 0) {
+    UrlFetchApp.fetch(`${SITE_BASE_URL}/api/tickets/mark-email-sent`, {
+      method: 'post',
+      contentType: 'application/json',
+      muteHttpExceptions: true,
+      headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET },
+      payload: JSON.stringify({ items: sentItems })
+    });
+  }
+}
+
 function checkBankCreditEmails() {
+  if (!BANK_WEBHOOK_SECRET || BANK_WEBHOOK_SECRET === 'REPLACE_WITH_YOUR_SECRET') return;
   let label = GmailApp.getUserLabelByName(PROCESSED_LABEL);
   if (!label) label = GmailApp.createLabel(PROCESSED_LABEL);
 
-  // Search recent emails containing credit + UPI/IMPS/NEFT/UTR keywords not yet processed
-  const query = `newer_than:2d -label:${PROCESSED_LABEL} (credited OR "received in your account") (UPI OR UTR OR IMPS OR NEFT OR Ref)`;
+  const query = `newer_than:2d -label:${PROCESSED_LABEL} (credited OR "received in your account" OR deposited) (UPI OR UTR OR IMPS OR NEFT OR Ref)`;
   const threads = GmailApp.search(query, 0, 25);
 
   for (const thread of threads) {
@@ -33,7 +130,7 @@ function checkBankCreditEmails() {
       const extracted = extractUtrAndAmount(body);
       if (!extracted.utr && !extracted.amount) continue;
 
-      const res = UrlFetchApp.fetch(WEBHOOK_URL, {
+      const res = UrlFetchApp.fetch(`${SITE_BASE_URL}/api/webhooks/bank`, {
         method: 'post',
         contentType: 'application/json',
         muteHttpExceptions: true,
@@ -55,14 +152,14 @@ function checkBankCreditEmails() {
 }
 
 function extractUtrAndAmount(text) {
-  // Match INR / Rs. amount (e.g. INR 1,199.00 or Rs. 2398 or Rs 1199.00)
-  const amtMatch = text.match(/(?:INR|Rs\.?|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  const beforeBal =
+    String(text || '').split(/\b(?:avl\.?\s*bal|available\s+bal|clear\s+bal|total\s+bal|closing\s+bal)\b/i)[0] || text;
+  const amtMatch = beforeBal.match(/(?:INR|Rs\.?|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
   const amount = amtMatch ? Number(amtMatch[1].replace(/,/g, '')) : 0;
 
-  // Match 12-digit UPI UTR / Ref or NEFT/IMPS alphanumeric ref after UTR/Ref/UPI keywords
   const refPatterns = [
     /(?:UTR|UPI\s*Ref(?:\s*No\.?)?|Ref(?:\s*No\.?)?|Reference\s*(?:No\.?|ID)?|Txn\s*(?:ID|Ref))\s*[:#-]?\s*([A-Z0-9]{10,22})/i,
-    /\bUPI\/(?:CR|DR)\/([0-9]{12})\b/i,
+    /\bUPI[:\/](?:CR\/|DR\/|P2[AM]\/)?([0-9]{12})\b/i,
     /\b([0-9]{12})\b/
   ];
 

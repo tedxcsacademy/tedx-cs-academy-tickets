@@ -212,6 +212,418 @@ function generateQrDataUrl(text) {
   return `data:image/svg+xml;base64,${encoded}`;
 }
 
+const CRC32_TABLE = (() => {
+  const tbl = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    tbl[n] = c >>> 0;
+  }
+  return tbl;
+})();
+
+function crc32Bytes(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(typeStr, data) {
+  const chunk = new Uint8Array(12 + data.length);
+  const dv = new DataView(chunk.buffer);
+  dv.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) chunk[4 + i] = typeStr.charCodeAt(i);
+  chunk.set(data, 8);
+  dv.setUint32(8 + data.length, crc32Bytes(chunk.subarray(4, 8 + data.length)), false);
+  return chunk;
+}
+
+function generateQrPngBytes(text, scale = 6, margin = 3) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const count = qr.getModuleCount();
+  const size = (count + margin * 2) * scale;
+  const rowStride = size + 1;
+  const raw = new Uint8Array(rowStride * size);
+  raw.fill(255);
+  for (let y = 0; y < size; y++) raw[y * rowStride] = 0;
+
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (!qr.isDark(r, c)) continue;
+      const y0 = (r + margin) * scale;
+      const x0 = (c + margin) * scale;
+      for (let dy = 0; dy < scale; dy++) {
+        const base = (y0 + dy) * rowStride + 1 + x0;
+        raw.fill(10, base, base + scale);
+      }
+    }
+  }
+
+  // Zlib stream with uncompressed DEFLATE stored blocks (<= 65535 bytes per block)
+  const blocks = [];
+  blocks.push(new Uint8Array([0x78, 0x01]));
+  let s1 = 1;
+  let s2 = 0;
+  for (let i = 0; i < raw.length; i++) {
+    s1 = (s1 + raw[i]) % 65521;
+    s2 = (s2 + s1) % 65521;
+  }
+  for (let off = 0; off < raw.length; off += 65535) {
+    const slice = raw.subarray(off, Math.min(raw.length, off + 65535));
+    const isFinal = off + slice.length >= raw.length ? 1 : 0;
+    const hdr = new Uint8Array(5);
+    const dv = new DataView(hdr.buffer);
+    hdr[0] = isFinal;
+    dv.setUint16(1, slice.length, true);
+    dv.setUint16(3, (~slice.length) & 0xffff, true);
+    blocks.push(hdr, slice);
+  }
+  const adler = new Uint8Array(4);
+  new DataView(adler.buffer).setUint32(0, ((s2 << 16) | s1) >>> 0, false);
+  blocks.push(adler);
+
+  let zlibLen = 0;
+  for (const b of blocks) zlibLen += b.length;
+  const idatData = new Uint8Array(zlibLen);
+  let pos = 0;
+  for (const b of blocks) {
+    idatData.set(b, pos);
+    pos += b.length;
+  }
+
+  const ihdr = new Uint8Array(13);
+  const idv = new DataView(ihdr.buffer);
+  idv.setUint32(0, size, false);
+  idv.setUint32(4, size, false);
+  ihdr[8] = 8; // 8-bit grayscale
+  ihdr[9] = 0;
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const c1 = pngChunk('IHDR', ihdr);
+  const c2 = pngChunk('IDAT', idatData);
+  const c3 = pngChunk('IEND', new Uint8Array(0));
+
+  const out = new Uint8Array(sig.length + c1.length + c2.length + c3.length);
+  let o = 0;
+  for (const part of [sig, c1, c2, c3]) {
+    out.set(part, o);
+    o += part.length;
+  }
+  return out;
+}
+
+function escapeHtmlEmail(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildCorporateTicketEmailPayload(ticket, booking, eventCfg = {}, baseOrigin = 'https://tedxcsacademy.com') {
+  const ev = { ...DEFAULT_CONFIG.event, ...eventCfg };
+  const tid = ticket.ticket_id;
+  const fullName = ticket.full_name || booking?.primary_name || 'Guest';
+  const toEmail = (ticket.email || booking?.primary_email || '').trim().toLowerCase();
+  const tierName = ticket.tier_name || booking?.tier_name || 'TEDx Pass';
+  const seatZone = ticket.seat_zone || 'CS Hall Main Arena';
+  const bookingRef = ticket.booking_ref || booking?.booking_ref || '';
+  const qrPayload = `TEDXCSA|${tid}|${ticket.signature}`;
+  const qrPngUrl = `${baseOrigin}/api/qr.png?text=${encodeURIComponent(qrPayload)}`;
+  const downloadUrl = `${baseOrigin}/ticket.html?id=${encodeURIComponent(tid)}&download=1`;
+  const viewUrl = `${baseOrigin}/ticket.html?id=${encodeURIComponent(tid)}`;
+  const mapsUrl = ev.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
+  const phone = ev.contactPhone || '+91 96119 82418';
+  const contactEmail = ev.contactEmail || 'tedxcsacademy@gmail.com';
+  const themeTitle = ev.themeTitle || 'What If?';
+  const dateDisplay = ev.dateDisplay || 'Friday, December 18, 2026';
+  const timeDisplay = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
+  const gatesOpen = ev.gatesOpen || '08:15 AM IST';
+  const venueName = ev.venueName || 'CS Hall, CS Academy Coimbatore';
+  const venueAddr = ev.venueAddress || 'Kovaipudur, Coimbatore, Tamil Nadu 641042';
+  const instLine = [ticket.category, ticket.institution].filter(Boolean).join(' • ');
+
+  const subject = `Official E-Ticket Confirmed — TEDx CS Academy Coimbatore Youth (${themeTitle}) | ${tid}`;
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background-color:#F3F4F6;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#111827;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F3F4F6;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid #E5E7EB;border-radius:10px;overflow:hidden;">
+          <!-- Corporate Masthead -->
+          <tr>
+            <td style="background-color:#0D0D11;padding:24px 32px;border-bottom:4px solid #EB0028;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="left" valign="middle">
+                    <div style="font-size:26px;font-weight:900;letter-spacing:-0.03em;line-height:1;">
+                      <span style="color:#EB0028;">TED</span><span style="color:#EB0028;font-size:19px;vertical-align:super;">x</span>
+                      <span style="color:#FFFFFF;font-size:15px;font-weight:700;margin-left:6px;letter-spacing:0;">CS Academy</span>
+                    </div>
+                    <div style="color:#9CA3AF;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;margin-top:4px;">
+                      Coimbatore Youth &bull; Official Organising Team
+                    </div>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display:inline-block;padding:6px 12px;border-radius:4px;background-color:rgba(235,0,40,0.16);border:1px solid #EB0028;color:#FF6B84;font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
+                      Payment Verified
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Formal Letter Body -->
+          <tr>
+            <td style="padding:30px 32px 18px;">
+              <p style="margin:0 0 14px;font-size:16px;font-weight:700;color:#111827;">Dear ${escapeHtmlEmail(fullName)},</p>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#374151;">
+                Thank you for registering for <strong>TEDx CS Academy Coimbatore Youth &mdash; &ldquo;${escapeHtmlEmail(themeTitle)}&rdquo;</strong>.
+                We are delighted to confirm that your payment has been <strong>verified</strong> by the <strong>TEDx CS Academy Organising Team</strong>.
+              </p>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#374151;">
+                Your official delegate E-Ticket is enclosed below. Please present the QR code (on your phone or printed) at the CS Hall registration desk on event day.
+              </p>
+
+              <!-- Corporate Pass Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #D1D5DB;border-top:4px solid #EB0028;border-radius:8px;overflow:hidden;background-color:#FAFAFC;">
+                <tr>
+                  <td style="padding:20px 22px;border-bottom:1px dashed #D1D5DB;">
+                    <div style="font-size:10px;font-weight:800;letter-spacing:0.1em;color:#6B7280;text-transform:uppercase;">OFFICIAL DELEGATE PASS &bull; ${escapeHtmlEmail(tierName)}</div>
+                    <div style="font-size:21px;font-weight:900;color:#111827;margin-top:4px;">${escapeHtmlEmail(fullName)}</div>
+                    ${instLine ? `<div style="font-size:12px;font-weight:600;color:#B91C1C;margin-top:3px;">${escapeHtmlEmail(instLine)}</div>` : ''}
+
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;">
+                      <tr>
+                        <td width="50%" valign="top" style="padding:6px 8px 6px 0;">
+                          <div style="font-size:10px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:0.06em;">Ticket ID</div>
+                          <div style="font-family:Consolas,'Courier New',monospace;font-size:13px;font-weight:800;color:#111827;margin-top:2px;">${escapeHtmlEmail(tid)}</div>
+                        </td>
+                        <td width="50%" valign="top" style="padding:6px 0 6px 8px;">
+                          <div style="font-size:10px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:0.06em;">Booking Reference</div>
+                          <div style="font-family:Consolas,'Courier New',monospace;font-size:13px;font-weight:700;color:#111827;margin-top:2px;">${escapeHtmlEmail(bookingRef)}</div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td width="50%" valign="top" style="padding:8px 8px 0 0;">
+                          <div style="font-size:10px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:0.06em;">Event Date &amp; Time</div>
+                          <div style="font-size:13px;font-weight:700;color:#111827;margin-top:2px;">${escapeHtmlEmail(dateDisplay)}</div>
+                          <div style="font-size:12px;color:#4B5563;margin-top:2px;">${escapeHtmlEmail(timeDisplay)} (Gates ${escapeHtmlEmail(gatesOpen)})</div>
+                        </td>
+                        <td width="50%" valign="top" style="padding:8px 0 0 8px;">
+                          <div style="font-size:10px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:0.06em;">Venue &amp; Zone</div>
+                          <div style="font-size:13px;font-weight:700;color:#111827;margin-top:2px;">${escapeHtmlEmail(venueName)}</div>
+                          <div style="font-size:12px;color:#4B5563;margin-top:2px;">${escapeHtmlEmail(seatZone)} &bull; <a href="${escapeHtmlEmail(mapsUrl)}" style="color:#EB0028;font-weight:700;text-decoration:none;">Directions &rarr;</a></div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <!-- Gate Verification QR Stub -->
+                <tr>
+                  <td style="padding:18px 22px;background-color:#FFFFFF;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td valign="middle" style="padding-right:16px;">
+                          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#6B7280;text-transform:uppercase;">Gate Entry Verification</div>
+                          <div style="font-family:Consolas,'Courier New',monospace;font-size:14px;font-weight:900;color:#111827;margin-top:4px;">${escapeHtmlEmail(tid)}</div>
+                          <div style="font-family:Consolas,'Courier New',monospace;font-size:11px;color:#6B7280;margin-top:2px;">SIG: ${escapeHtmlEmail(ticket.signature)}</div>
+                          <div style="font-size:12px;color:#4B5563;margin-top:8px;line-height:1.45;">
+                            Full-day talks, live performances, refreshments &amp; lunch included.
+                          </div>
+                        </td>
+                        <td width="128" align="right" valign="middle">
+                          <img src="cid:ticketqr" width="120" height="120" alt="TEDx Gate QR Code" style="display:block;border:1px solid #E5E7EB;border-radius:6px;padding:4px;background:#FFFFFF;" />
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Buttons -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px;">
+                <tr>
+                  <td align="center">
+                    <a href="${escapeHtmlEmail(downloadUrl)}" style="display:inline-block;background-color:#EB0028;color:#FFFFFF;font-size:14px;font-weight:800;text-decoration:none;padding:13px 26px;border-radius:6px;letter-spacing:0.01em;">
+                      Download Official E-Ticket (PNG) &rarr;
+                    </a>
+                    <div style="margin-top:10px;font-size:12px;color:#6B7280;">
+                      Or view online anytime at <a href="${escapeHtmlEmail(viewUrl)}" style="color:#EB0028;font-weight:600;text-decoration:none;">${escapeHtmlEmail(viewUrl)}</a>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Corporate Sign-off & Footer -->
+          <tr>
+            <td style="padding:18px 32px 26px;border-top:1px solid #E5E7EB;background-color:#F9FAFB;">
+              <p style="margin:0 0 6px;font-size:13px;color:#374151;">Warm regards,</p>
+              <p style="margin:0 0 12px;font-size:14px;font-weight:800;color:#111827;">TEDx CS Academy Organising Team</p>
+              <p style="margin:0 0 6px;font-size:12px;color:#4B5563;">
+                ${escapeHtmlEmail(venueName)}, ${escapeHtmlEmail(venueAddr)}<br />
+                Email: <a href="mailto:${escapeHtmlEmail(contactEmail)}" style="color:#111827;text-decoration:none;font-weight:600;">${escapeHtmlEmail(contactEmail)}</a> &bull;
+                Phone: <span style="color:#111827;font-weight:600;">${escapeHtmlEmail(phone)}</span>
+              </p>
+              <p style="margin:10px 0 0;font-size:11px;color:#9CA3AF;">
+                ${escapeHtmlEmail(ev.disclaimer || 'This independent TEDxYouth event is operated under license from TED.')}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const textBody = [
+    `Dear ${fullName},`,
+    '',
+    `Thank you for registering for TEDx CS Academy Coimbatore Youth — "${themeTitle}".`,
+    'Your payment has been verified by the TEDx CS Academy Organising Team!',
+    '',
+    `Ticket ID: ${tid}`,
+    `Booking Ref: ${bookingRef}`,
+    `Pass Tier: ${tierName} (${seatZone})`,
+    `Event Date: ${dateDisplay} • ${timeDisplay} (Gates open ${gatesOpen})`,
+    `Venue: ${venueName}, ${venueAddr}`,
+    `Google Maps: ${mapsUrl}`,
+    '',
+    `Download your Official E-Ticket (PNG): ${downloadUrl}`,
+    '',
+    'Warm regards,',
+    'TEDx CS Academy Organising Team',
+    `${contactEmail} | ${phone}`
+  ].join('\n');
+
+  return {
+    ticketRowId: ticket.id,
+    ticketId: tid,
+    to: toEmail,
+    attendeeName: fullName,
+    subject,
+    html,
+    textBody,
+    qrPngUrl,
+    qrPayload
+  };
+}
+
+async function fetchPendingVerifiedEmailPayloads(env, sbUrl, sbSecret, { bookingId = null, ticketId = null, includeAlreadySent = false } = {}) {
+  const sbHeaders = {
+    apikey: sbSecret,
+    Authorization: `Bearer ${sbSecret}`,
+    'Content-Type': 'application/json'
+  };
+  let query = `${sbUrl}/rest/v1/tickets?select=*,bookings(*)&status=eq.VERIFIED&order=id.asc&limit=50`;
+  if (bookingId) query += `&booking_id=eq.${encodeURIComponent(bookingId)}`;
+  if (ticketId) query += `&ticket_id=eq.${encodeURIComponent(ticketId)}`;
+  if (!includeAlreadySent) query += '&email_sent_at=is.null';
+
+  const [tkRes, stRes] = await Promise.all([
+    fetch(query, { headers: sbHeaders }),
+    fetch(`${sbUrl}/rest/v1/settings?key=eq.event&limit=1`, { headers: sbHeaders })
+  ]);
+  const tickets = await tkRes.json();
+  const stRows = await stRes.json();
+  const eventCfg = Array.isArray(stRows) && stRows[0]?.value ? stRows[0].value : {};
+  const origin = env.SITE_URL || 'https://tedxcsacademy.com';
+
+  if (!Array.isArray(tickets)) return [];
+  return tickets
+    .map((t) => {
+      const bk = Array.isArray(t.bookings) ? t.bookings[0] : t.bookings || {};
+      return buildCorporateTicketEmailPayload(t, bk, eventCfg, origin);
+    })
+    .filter((p) => p.to && p.to.includes('@'));
+}
+
+async function markTicketsEmailSent(sbUrl, sbSecret, payloads, actor = 'gmail-auto-mailer') {
+  if (!Array.isArray(payloads) || payloads.length === 0) return;
+  const sbHeaders = {
+    apikey: sbSecret,
+    Authorization: `Bearer ${sbSecret}`,
+    'Content-Type': 'application/json'
+  };
+  const now = new Date().toISOString();
+  for (const p of payloads) {
+    await fetch(`${sbUrl}/rest/v1/tickets?id=eq.${p.ticketRowId}`, {
+      method: 'PATCH',
+      headers: sbHeaders,
+      body: JSON.stringify({ email_sent_at: now, email_sent_to: p.to })
+    });
+  }
+  await fetch(`${sbUrl}/rest/v1/audit_logs`, {
+    method: 'POST',
+    headers: sbHeaders,
+    body: JSON.stringify({
+      action: 'TICKET_EMAIL_SENT',
+      actor,
+      target_id: payloads.map((x) => x.ticketId).join(', ').slice(0, 120),
+      details: { count: payloads.length, recipients: payloads.map((x) => x.to) }
+    })
+  });
+}
+
+async function dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, opts = {}) {
+  const payloads = await fetchPendingVerifiedEmailPayloads(env, sbUrl, sbSecret, opts);
+  if (payloads.length === 0) {
+    return { ok: true, sent: 0, queued: 0, message: 'No unsent verified tickets found.' };
+  }
+  const gmailWebhookUrl = env.GMAIL_WEBHOOK_URL || '';
+  if (!gmailWebhookUrl) {
+    return {
+      ok: true,
+      sent: 0,
+      queued: payloads.length,
+      message: 'Queued for tedxcsacademy@gmail.com Gmail Apps Script sender.'
+    };
+  }
+  try {
+    const res = await fetch(gmailWebhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: env.BANK_WEBHOOK_SECRET || '',
+        emails: payloads
+      })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || out.ok === false) {
+      return { ok: false, sent: 0, queued: payloads.length, error: out.error || `Gmail webhook HTTP ${res.status}` };
+    }
+    await markTicketsEmailSent(sbUrl, sbSecret, payloads, 'gmail-webhook');
+    return { ok: true, sent: payloads.length, queued: 0, message: `Sent ${payloads.length} E-Ticket email(s) from tedxcsacademy@gmail.com.` };
+  } catch (err) {
+    return { ok: false, sent: 0, queued: payloads.length, error: err.message };
+  }
+}
+
+async function verifyAdminJwt(request, sbUrl, sbKey) {
+  const auth = request.headers.get('authorization') || '';
+  if (!auth.startsWith('Bearer ') || !sbKey) return null;
+  try {
+    const res = await fetch(`${sbUrl}/auth/v1/user`, {
+      headers: { apikey: sbKey, Authorization: auth }
+    });
+    if (!res.ok) return null;
+    const u = await res.json();
+    if (String(u?.email || '').trim().toLowerCase() !== 'tedxcsacademy@gmail.com') return null;
+    return u;
+  } catch {
+    return null;
+  }
+}
+
 async function getSetting(db, key, fallback = null) {
   const row = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
   if (!row) return fallback;
@@ -434,6 +846,83 @@ export default {
         return json({ dataUrl: generateQrDataUrl(text) });
       }
 
+      if (method === 'GET' && pathname === '/api/qr.png') {
+        const text = sanitizeText(url.searchParams.get('text'), 300);
+        if (!text) return json({ error: 'Missing text parameter.' }, 400);
+        return new Response(generateQrPngBytes(text, 6, 3), {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/png',
+            'Cache-Control': 'public, max-age=86400'
+          }
+        });
+      }
+
+      // Fetch verified tickets awaiting confirmation email (for Apps Script running as tedxcsacademy@gmail.com)
+      if (method === 'GET' && pathname === '/api/tickets/pending-emails') {
+        const expectedSecret = env.BANK_WEBHOOK_SECRET || '';
+        const providedSecret =
+          request.headers.get('x-webhook-secret') ||
+          request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+          '';
+        if (!expectedSecret || providedSecret !== expectedSecret) {
+          return json({ error: 'Unauthorized webhook secret.' }, 401);
+        }
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        if (!sbSecret) return json({ error: 'Configure SUPABASE_SECRET_KEY in Worker secrets.' }, 500);
+
+        const emails = await fetchPendingVerifiedEmailPayloads(env, sbUrl, sbSecret, { includeAlreadySent: false });
+        return json({ ok: true, emails });
+      }
+
+      // Mark verified ticket emails as sent by Apps Script
+      if (method === 'POST' && pathname === '/api/tickets/mark-email-sent') {
+        const expectedSecret = env.BANK_WEBHOOK_SECRET || '';
+        const providedSecret =
+          request.headers.get('x-webhook-secret') ||
+          request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+          '';
+        if (!expectedSecret || providedSecret !== expectedSecret) {
+          return json({ error: 'Unauthorized webhook secret.' }, 401);
+        }
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        if (!sbSecret) return json({ error: 'Configure SUPABASE_SECRET_KEY in Worker secrets.' }, 500);
+
+        const body = await request.json().catch(() => ({}));
+        const items = Array.isArray(body.items) ? body.items : [];
+        await markTicketsEmailSent(sbUrl, sbSecret, items, 'gmail-apps-script');
+        return json({ ok: true, marked: items.length });
+      }
+
+      // Admin-triggered E-Ticket Email Dispatch (from Admin Dashboard after Verify or Resend Email)
+      if (method === 'POST' && pathname === '/api/send-ticket-email') {
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        const expectedSecret = env.BANK_WEBHOOK_SECRET || '';
+        const providedSecret = request.headers.get('x-webhook-secret') || '';
+
+        const hasSecretAuth = Boolean(expectedSecret && providedSecret === expectedSecret);
+        const adminUser = hasSecretAuth
+          ? { email: 'tedxcsacademy@gmail.com' }
+          : await verifyAdminJwt(request, sbUrl, sbSecret || 'sb_publishable_VxekKTkN2jgFJkRIQsuBMQ_pd4OhOn7');
+        if (!adminUser) {
+          return json({ error: 'Admin authentication required.' }, 401);
+        }
+        if (!sbSecret) {
+          return json({ error: 'Configure SUPABASE_SECRET_KEY in Worker secrets to dispatch emails.' }, 500);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const result = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, {
+          bookingId: body.bookingId || null,
+          ticketId: body.ticketId || null,
+          includeAlreadySent: Boolean(body.forceResend)
+        });
+        return json(result, result.ok === false ? 502 : 200);
+      }
+
       // Outroom.in Auto-Verification Webhook -> updates Supabase booking & tickets to VERIFIED
       if (method === 'POST' && pathname === '/api/webhooks/outroom') {
         const rawBody = await request.text();
@@ -542,7 +1031,9 @@ export default {
           })
         });
 
-        return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED' });
+        const emailDispatch = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: target.id });
+
+        return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED', emailDispatch });
       }
 
       // Bank Email / SMS Auto-Verification Webhook -> matches UTR (+ amount) in Supabase
@@ -718,7 +1209,9 @@ export default {
           })
         });
 
-        return json({ ok: true, matched: true, matchedBy, bookingRef: target.booking_ref, status: 'VERIFIED' });
+        const emailDispatch = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: target.id });
+
+        return json({ ok: true, matched: true, matchedBy, bookingRef: target.booking_ref, status: 'VERIFIED', emailDispatch });
       }
 
       await ensureDefaults(env);
