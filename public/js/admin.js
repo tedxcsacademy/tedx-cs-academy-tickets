@@ -294,13 +294,20 @@ window.AdminApp = (() => {
           b.status === 'PENDING_VERIFICATION'
             ? `
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-success btn-sm" onclick="window.AdminApp.verifyBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">✓ Verify</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.rejectBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">✕ Reject</button>
+                <button type="button" class="btn btn-success btn-sm" onclick="window.AdminApp.verifyBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">✓ Verify</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.rejectBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">✕ Reject</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.deleteBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">Remove</button>
+              </div>`
+            : b.status === 'VERIFIED'
+            ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.rejectBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">Revoke</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.deleteBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">Remove</button>
               </div>`
             : `
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${b.status === 'REJECTED' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.verifyBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">Approve</button>` : ''}
-                <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.deleteBooking(${b.id}, '${escapeHtml(b.booking_ref)}')">Delete</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.verifyBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">Approve</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.deleteBooking(${Number(b.id)}, '${escapeHtml(b.booking_ref)}')">Remove</button>
               </div>`;
 
         return `
@@ -397,9 +404,11 @@ window.AdminApp = (() => {
             <a href="/ticket.html?id=${encodeURIComponent(t.ticket_id)}" target="_blank" class="btn btn-ghost btn-sm">E-Ticket</a>
             ${
               t.status === 'VERIFIED'
-                ? `<button type="button" class="btn btn-sm ${t.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(t.ticket_id)}', ${!t.checked_in})">${t.checked_in ? 'Undo Check-In' : 'Check In'}</button>`
+                ? `<button type="button" class="btn btn-sm ${t.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(t.ticket_id)}', ${!t.checked_in})">${t.checked_in ? 'Undo Check-In' : 'Check In'}</button>
+                   <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.revokeTicket(${Number(t.id)})">Revoke</button>`
                 : ''
             }
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.AdminApp.deleteTicket(${Number(t.id)})">Remove</button>
           </div>
         </td>
       </tr>`
@@ -586,7 +595,7 @@ window.AdminApp = (() => {
   }
 
   async function deleteBooking(id, ref) {
-    if (!window.confirm(`Permanently delete booking ${ref} and all its tickets?`)) return;
+    if (!window.confirm(`Permanently remove booking ${ref} and all its attendees/tickets? This will also free their seats.`)) return;
     try {
       const { error } = await SB.client.from('bookings').delete().eq('id', id);
       if (error) throw error;
@@ -596,7 +605,90 @@ window.AdminApp = (() => {
         actor: currentUser.email,
         target_id: ref
       });
-      toast(`Deleted ${ref}.`);
+      toast(`Removed booking ${ref}.`, 'success');
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function revokeTicket(ticketRowId) {
+    const t = (dashboardData?.tickets || []).find((x) => Number(x.id) === Number(ticketRowId));
+    if (!t) return;
+    if (!window.confirm(`Revoke pass ${t.ticket_id} for "${t.full_name}"? Their E-Ticket will immediately become invalid.`)) return;
+    try {
+      const { error } = await SB.client
+        .from('tickets')
+        .update({ status: 'REJECTED', checked_in: false, checked_in_at: null })
+        .eq('id', t.id);
+      if (error) throw error;
+
+      // If all siblings on the parent booking are now rejected, mark booking REJECTED too
+      const { data: siblings } = await SB.client.from('tickets').select('id, status').eq('booking_id', t.booking_id);
+      if (Array.isArray(siblings) && siblings.length > 0 && siblings.every((s) => s.status === 'REJECTED')) {
+        await SB.client
+          .from('bookings')
+          .update({
+            status: 'REJECTED',
+            rejection_reason: 'Pass revoked by organizer.',
+            verified_by: currentUser.email,
+            verified_at: new Date().toISOString()
+          })
+          .eq('id', t.booking_id);
+      }
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'TICKET_REVOKED',
+        actor: currentUser.email,
+        target_id: t.ticket_id,
+        details: { name: t.full_name, bookingRef: t.booking_ref }
+      });
+
+      toast(`Revoked pass for ${t.full_name} (${t.ticket_id}).`);
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function deleteTicket(ticketRowId) {
+    const t = (dashboardData?.tickets || []).find((x) => Number(x.id) === Number(ticketRowId));
+    if (!t) return;
+    if (
+      !window.confirm(
+        `Permanently remove "${t.full_name}" (${t.ticket_id}) from the database?\n\nThis deletes their pass even if already verified and frees their seat.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const { error } = await SB.client.from('tickets').delete().eq('id', t.id);
+      if (error) throw error;
+
+      // Sync parent booking quantity (or remove parent booking if this was the last attendee)
+      const { data: remainingSiblings } = await SB.client
+        .from('tickets')
+        .select('id')
+        .eq('booking_id', t.booking_id);
+
+      if (Array.isArray(remainingSiblings)) {
+        if (remainingSiblings.length === 0) {
+          await SB.client.from('bookings').delete().eq('id', t.booking_id);
+        } else {
+          await SB.client.from('bookings').update({ quantity: remainingSiblings.length }).eq('id', t.booking_id);
+        }
+      }
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'ATTENDEE_REMOVED',
+        actor: currentUser.email,
+        target_id: t.ticket_id,
+        details: { name: t.full_name, statusWas: t.status, bookingRef: t.booking_ref }
+      });
+
+      toast(`Removed ${t.full_name} (${t.ticket_id}) and freed seat.`, 'success');
       await loadDashboard();
     } catch (err) {
       toast(err.message);
@@ -1489,6 +1581,8 @@ window.AdminApp = (() => {
     verifyBooking,
     rejectBooking,
     deleteBooking,
+    revokeTicket,
+    deleteTicket,
     toggleCheckIn,
     verifyGateScan,
     dismissScanOverlay,
