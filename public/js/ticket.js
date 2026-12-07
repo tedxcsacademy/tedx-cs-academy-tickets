@@ -94,12 +94,17 @@ window.TicketApp = (() => {
               <div style="font-weight:800;">${escapeHtml(t.full_name)} <span style="font-family:var(--font-mono);font-size:0.8rem;color:var(--text-muted);">(${escapeHtml(t.ticket_id)})</span></div>
               <div style="font-size:0.8rem;color:var(--text-secondary);">${escapeHtml(t.tier_name)} • ${escapeHtml(t.category)}</div>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
-              ${statusBadge(t.status, Boolean(t.checked_in))}
-              <button type="button" class="btn ${t.status === 'VERIFIED' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="window.TicketApp.loadTicket('${escapeHtml(t.ticket_id)}')">
-                ${t.status === 'VERIFIED' ? 'View Pass' : 'Check Status'}
-              </button>
-            </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                ${statusBadge(t.status, Boolean(t.checked_in))}
+                <button type="button" class="btn ${t.status === 'VERIFIED' ? 'btn-secondary' : 'btn-secondary'} btn-sm" onclick="window.TicketApp.loadTicket('${escapeHtml(t.ticket_id)}')">
+                  ${t.status === 'VERIFIED' ? 'View Pass' : 'Check Status'}
+                </button>
+                ${
+                  t.status === 'VERIFIED'
+                    ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.TicketApp.downloadById('${escapeHtml(t.ticket_id)}')">⬇ Download E-Ticket</button>`
+                    : ''
+                }
+              </div>
           </div>`
         )
         .join('');
@@ -240,10 +245,15 @@ window.TicketApp = (() => {
       renderTicket(data);
 
       const url = new URL(window.location.href);
+      const shouldAutoDownload = url.searchParams.get('download') === '1';
       url.searchParams.set('id', data.ticket.ticket_id);
+      url.searchParams.delete('download');
       window.history.replaceState({}, '', url.toString());
 
       setupAutoPoll(data.ticket);
+      if (shouldAutoDownload && data.ticket.status === 'VERIFIED') {
+        setTimeout(() => downloadPng(), 220);
+      }
     } catch (err) {
       if (!silent) toast(err.message || 'Could not load ticket.');
     }
@@ -366,6 +376,13 @@ window.TicketApp = (() => {
     if (!currentData || currentData.ticket?.status !== 'VERIFIED') {
       toast('Your E-Ticket PNG unlocks once payment verification is complete.');
       return;
+    }
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+    } catch {
+      // ignore
     }
     const t = currentData.ticket;
     const ev = currentData.event || {};
@@ -513,11 +530,40 @@ window.TicketApp = (() => {
     ctx.font = '700 16px "JetBrains Mono", monospace';
     ctx.fillText(`SIG: ${t.signature}`, 640, 910);
 
-    const link = document.createElement('a');
-    link.download = `${t.ticket_id}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    const triggerDownload = (href, revokeAfter = false) => {
+      const link = document.createElement('a');
+      link.download = `${t.ticket_id}.png`;
+      link.href = href;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      if (revokeAfter) {
+        setTimeout(() => URL.revokeObjectURL(href), 2000);
+      }
+    };
+
+    if (canvas.toBlob) {
+      await new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+          if (blob) {
+            triggerDownload(URL.createObjectURL(blob), true);
+          } else {
+            triggerDownload(canvas.toDataURL('image/png'));
+          }
+          resolve();
+        }, 'image/png');
+      });
+    } else {
+      triggerDownload(canvas.toDataURL('image/png'));
+    }
     toast(`Downloaded ${t.ticket_id}.png`, 'success');
+  }
+
+  async function downloadById(ticketId) {
+    await loadTicket(ticketId, false);
+    if (currentData?.ticket?.status === 'VERIFIED') {
+      setTimeout(() => downloadPng(), 220);
+    }
   }
 
   async function refreshCurrent() {
@@ -537,6 +583,7 @@ window.TicketApp = (() => {
     loadTicket,
     refreshCurrent,
     copyTicketId,
-    downloadPng
+    downloadPng,
+    downloadById
   };
 })();

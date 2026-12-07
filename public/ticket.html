@@ -47,9 +47,9 @@
       <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
         <div style="font-size:0.86rem;color:var(--text-secondary);" id="live-poll-note"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="window.TicketApp.copyTicketId()">Copy Ticket ID</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="window.TicketApp.downloadPng()">Download PNG Pass</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+          <button type="button" class="btn btn-primary" onclick="window.TicketApp.downloadPng()">⬇ Download E-Ticket</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print / Save PDF</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.TicketApp.copyTicketId()">Copy Ticket ID</button>
         </div>
       </div>
 
@@ -130,7 +130,12 @@
         </div>
       </article>
 
-      <div class="no-print" style="text-align:center;margin-top:18px;font-size:0.8rem;color:var(--text-muted);" id="tk-disclaimer">
+      <div class="no-print" style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:20px;">
+        <button type="button" class="btn btn-primary" onclick="window.TicketApp.downloadPng()">⬇ Download Official E-Ticket (PNG)</button>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save as PDF</button>
+      </div>
+
+      <div class="no-print" style="text-align:center;margin-top:16px;font-size:0.8rem;color:var(--text-muted);" id="tk-disclaimer">
         x = independently organized TED event.
       </div>
     </div>
