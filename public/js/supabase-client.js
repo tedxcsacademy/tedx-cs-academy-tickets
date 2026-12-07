@@ -53,6 +53,11 @@ window.TEDxSupabase = (() => {
   }
 
   async function signOut() {
+    try {
+      await client.rpc('release_paise_hold');
+    } catch {
+      // ignore if RPC not present
+    }
     await client.auth.signOut();
     window.location.reload();
   }

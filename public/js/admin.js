@@ -558,7 +558,11 @@ window.AdminApp = (() => {
       toast('Payment verified! E-Tickets are now active.', 'success');
       await loadDashboard();
     } catch (err) {
-      toast(err.message);
+      if (err?.message?.includes('idx_bookings_unique_verified_paise')) {
+        toast('Another already-VERIFIED booking has this exact paise amount.');
+      } else {
+        toast(err.message);
+      }
     }
   }
 

@@ -16,6 +16,8 @@ window.BookingApp = (() => {
   let lockedBaseTotal = null;
   let lockedPaiseOffset = null;
   let lockedPayableAmount = null;
+  let lockedHoldExpiresAt = null;
+  let paiseHoldTimer = null;
 
   const CATEGORY_OPTIONS = [
     'CS Academy Student',
@@ -435,6 +437,9 @@ window.BookingApp = (() => {
       toast(`${target?.name || 'This pass'} is currently ${st.label.toLowerCase()}.`);
       return;
     }
+    if (tierId !== selectedTierId) {
+      releasePaiseHold();
+    }
     selectedTierId = tierId;
     renderTiers();
     const sel = document.getElementById('step1-tier');
@@ -465,6 +470,9 @@ window.BookingApp = (() => {
     if (selectedTierId) tierSelect.value = selectedTierId;
 
     tierSelect.addEventListener('change', () => {
+      if (tierSelect.value !== selectedTierId) {
+        releasePaiseHold();
+      }
       selectedTierId = tierSelect.value;
       renderTiers();
       updateStep1Summary();
@@ -472,9 +480,7 @@ window.BookingApp = (() => {
 
     qtySelect.addEventListener('change', () => {
       quantity = Number(qtySelect.value) || 1;
-      lockedPayableAmount = null;
-      lockedBaseTotal = null;
-      lockedPaiseOffset = null;
+      releasePaiseHold();
       updateStep1Summary();
     });
 
@@ -919,9 +925,105 @@ window.BookingApp = (() => {
     if (validateStep2()) goStep(3);
   }
 
-  async function assignUniquePaiseAmount(baseTotal) {
-    if (lockedBaseTotal === baseTotal && lockedPayableAmount && lockedPaiseOffset) {
-      return { amount: lockedPayableAmount, paise: lockedPaiseOffset };
+  function stopPaiseHoldTimer() {
+    if (paiseHoldTimer) {
+      clearInterval(paiseHoldTimer);
+      paiseHoldTimer = null;
+    }
+  }
+
+  function releasePaiseHold(remote = true) {
+    stopPaiseHoldTimer();
+    lockedBaseTotal = null;
+    lockedPaiseOffset = null;
+    lockedPayableAmount = null;
+    lockedHoldExpiresAt = null;
+    if (remote && currentUser) {
+      Promise.resolve(SB.client.rpc('release_paise_hold')).catch(() => {});
+    }
+  }
+
+  function updatePaiseBadgeDisplay(paise, baseTotal, payable) {
+    const amtEl = document.getElementById('pay-amount-display');
+    if (amtEl) amtEl.textContent = formatINR(payable);
+
+    const paiseBadge = document.getElementById('pay-paise-badge');
+    if (paiseBadge) {
+      const paiseTxt = String(paise).padStart(2, '0');
+      let holdTxt = '15:00';
+      if (lockedHoldExpiresAt) {
+        const secsLeft = Math.max(0, Math.ceil((lockedHoldExpiresAt - Date.now()) / 1000));
+        const mm = String(Math.floor(secsLeft / 60)).padStart(2, '0');
+        const ss = String(secsLeft % 60).padStart(2, '0');
+        holdTxt = `${mm}:${ss}`;
+      }
+      paiseBadge.textContent = `● Unique Code: .${paiseTxt} paise • Hold ${holdTxt}`;
+    }
+
+    const paiseSub = document.getElementById('pay-paise-sub');
+    if (paiseSub) {
+      const paiseTxt = String(paise).padStart(2, '0');
+      const extraRupees = Math.max(0, Math.floor(payable) - Math.floor(baseTotal));
+      paiseSub.textContent =
+        extraRupees > 0
+          ? `Base ${formatINR(baseTotal)} + ₹${extraRupees}.${paiseTxt} unique identifier (held 15 min)`
+          : `Base ${formatINR(baseTotal)} + ₹0.${paiseTxt} unique identifier (no UTR needed)`;
+    }
+  }
+
+  function startPaiseHoldTimer(baseTotal) {
+    stopPaiseHoldTimer();
+    if (!lockedHoldExpiresAt) return;
+    let refreshing = false;
+
+    paiseHoldTimer = setInterval(async () => {
+      if (currentStep !== 3) {
+        stopPaiseHoldTimer();
+        return;
+      }
+      const secsLeft = Math.max(0, Math.ceil((lockedHoldExpiresAt - Date.now()) / 1000));
+      if (lockedPaiseOffset && lockedPayableAmount) {
+        updatePaiseBadgeDisplay(lockedPaiseOffset, baseTotal, lockedPayableAmount);
+      }
+      if (secsLeft <= 0 && !refreshing) {
+        refreshing = true;
+        stopPaiseHoldTimer();
+        const prevAmount = lockedPayableAmount;
+        const { amount: nextAmt, paise: nextPaise } = await assignUniquePaiseAmount(baseTotal, { forceNew: false });
+        updatePaiseBadgeDisplay(nextPaise, baseTotal, nextAmt);
+        await updateQrDisplay(nextAmt);
+        if (prevAmount && nextAmt !== prevAmount) {
+          toast(`Checkout hold expired — refreshed unique amount to ${formatINR(nextAmt)}.`);
+        }
+      }
+    }, 1000);
+  }
+
+  async function assignUniquePaiseAmount(baseTotal, options = {}) {
+    const { keepExisting = false, forceNew = false } = options;
+    if (keepExisting && lockedBaseTotal === baseTotal && lockedPayableAmount && lockedPaiseOffset) {
+      return { amount: lockedPayableAmount, paise: lockedPaiseOffset, expiresAt: lockedHoldExpiresAt };
+    }
+
+    try {
+      const preferred =
+        !forceNew && lockedBaseTotal === baseTotal && lockedPaiseOffset ? lockedPaiseOffset : null;
+      const { data, error } = await SB.client.rpc('claim_unique_paise', {
+        p_base_amount: baseTotal,
+        p_hold_minutes: 15,
+        p_preferred_paise: preferred
+      });
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!error && row && Number(row.paise) >= 1) {
+        lockedBaseTotal = baseTotal;
+        lockedPaiseOffset = Number(row.paise);
+        lockedPayableAmount = Number(Number(row.total_amount).toFixed(2));
+        lockedHoldExpiresAt = row.expires_at ? Date.parse(row.expires_at) : Date.now() + 15 * 60 * 1000;
+        if (currentStep === 3) startPaiseHoldTimer(baseTotal);
+        return { amount: lockedPayableAmount, paise: lockedPaiseOffset, expiresAt: lockedHoldExpiresAt };
+      }
+    } catch {
+      // fallback to get_taken_paise if claim_unique_paise RPC is unavailable
     }
 
     const taken = new Set();
@@ -944,7 +1046,9 @@ window.BookingApp = (() => {
     lockedBaseTotal = baseTotal;
     lockedPaiseOffset = chosen;
     lockedPayableAmount = Number((baseTotal + chosen / 100).toFixed(2));
-    return { amount: lockedPayableAmount, paise: chosen };
+    lockedHoldExpiresAt = Date.now() + 15 * 60 * 1000;
+    if (currentStep === 3) startPaiseHoldTimer(baseTotal);
+    return { amount: lockedPayableAmount, paise: chosen, expiresAt: lockedHoldExpiresAt };
   }
 
   async function renderPaymentStep() {
@@ -954,15 +1058,7 @@ window.BookingApp = (() => {
     const bank = config.bank || {};
     const outroom = config.outroom || {};
 
-    document.getElementById('pay-amount-display').textContent = formatINR(payable);
-    const paiseBadge = document.getElementById('pay-paise-badge');
-    if (paiseBadge) {
-      paiseBadge.textContent = `● Unique Auto-Match Code: .${String(paise).padStart(2, '0')} paise`;
-    }
-    const paiseSub = document.getElementById('pay-paise-sub');
-    if (paiseSub) {
-      paiseSub.textContent = `Base ${formatINR(baseTotal)} + ₹0.${String(paise).padStart(2, '0')} unique identifier (no UTR needed)`;
-    }
+    updatePaiseBadgeDisplay(paise, baseTotal, payable);
 
     document.getElementById('pay-instructions').textContent = bank.instructions || '';
     document.getElementById('bk-upi').textContent = bank.upiId || 'kratheesh2021-1@okaxis';
@@ -1009,7 +1105,7 @@ window.BookingApp = (() => {
     qrMode = mode;
     const tier = getSelectedTier();
     const baseTotal = Number(tier.price) * quantity;
-    const { amount: payable } = await assignUniquePaiseAmount(baseTotal);
+    const { amount: payable } = await assignUniquePaiseAmount(baseTotal, { keepExisting: true });
     await updateQrDisplay(payable);
   }
 
@@ -1194,7 +1290,7 @@ window.BookingApp = (() => {
       const bookingRef = `TEDX-BK-${SB.generateCode(6)}`;
       const unitPrice = Number(tier.price);
       const baseTotal = unitPrice * attendeesDraft.length;
-      const { amount: totalAmount, paise: usedPaise } = await assignUniquePaiseAmount(baseTotal);
+      const { amount: totalAmount, paise: usedPaise } = await assignUniquePaiseAmount(baseTotal, { keepExisting: true });
       const utr = rawUtr || `PAISE-${String(usedPaise).padStart(2, '0')}-${bookingRef}`;
       const combinedNote = payNote
         ? `${payNote} • Exact Paid: ${formatINR(totalAmount)}`
@@ -1228,6 +1324,14 @@ window.BookingApp = (() => {
         .single();
 
       if (bkErr) {
+        if (bkErr.message?.includes('PAISE_TAKEN') || bkErr.message?.includes('idx_bookings_unique_verified_paise')) {
+          const { amount: freshAmt, paise: freshPaise } = await assignUniquePaiseAmount(baseTotal, { forceNew: true });
+          updatePaiseBadgeDisplay(freshPaise, baseTotal, freshAmt);
+          await updateQrDisplay(freshAmt);
+          throw new Error(
+            `Your checkout hold expired and that unique amount was claimed by another payer. Updated to ${formatINR(freshAmt)} — please complete payment with this refreshed amount.`
+          );
+        }
         if (bkErr.message?.includes('idx_bookings_utr') || bkErr.code === '23505') {
           throw new Error(`UTR / Transaction Reference (${utr}) is already submitted.`);
         }
@@ -1297,9 +1401,7 @@ window.BookingApp = (() => {
       });
 
       toast('Booking submitted! Verification may take up to 1 day (24 hours).', 'success');
-      lockedPayableAmount = null;
-      lockedBaseTotal = null;
-      lockedPaiseOffset = null;
+      releasePaiseHold(false);
       config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
@@ -1365,9 +1467,7 @@ window.BookingApp = (() => {
     attendeesDraft = [];
     quantity = 1;
     screenshotFile = null;
-    lockedPayableAmount = null;
-    lockedBaseTotal = null;
-    lockedPaiseOffset = null;
+    releasePaiseHold();
     document.getElementById('step1-qty').value = '1';
     document.getElementById('pay-utr').value = '';
     document.getElementById('pay-note').value = '';

@@ -555,14 +555,26 @@ export default {
         const hasUniquePaise = amount > 0 && Math.round(amount * 100) % 100 !== 0;
         if (!target && hasUniquePaise) {
           const amtStr = amount.toFixed(2);
+          const cutoff48h = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
           const findByAmt = await fetch(
-            `${sbUrl}/rest/v1/bookings?status=eq.PENDING_VERIFICATION&total_amount=eq.${encodeURIComponent(amtStr)}&order=id.desc&limit=2`,
+            `${sbUrl}/rest/v1/bookings?status=eq.PENDING_VERIFICATION&total_amount=eq.${encodeURIComponent(amtStr)}&created_at=gte.${encodeURIComponent(cutoff48h)}&order=id.desc&limit=2`,
             { headers: sbHeaders }
           );
           const amtFound = await findByAmt.json();
           if (Array.isArray(amtFound) && amtFound.length === 1) {
             target = amtFound[0];
             matchedBy = 'unique_paise';
+          } else if (Array.isArray(amtFound) && amtFound.length === 0) {
+            // Secondary fallback for legitimately delayed verification > 48h when unambiguous
+            const findOlder = await fetch(
+              `${sbUrl}/rest/v1/bookings?status=eq.PENDING_VERIFICATION&total_amount=eq.${encodeURIComponent(amtStr)}&order=id.desc&limit=2`,
+              { headers: sbHeaders }
+            );
+            const olderFound = await findOlder.json();
+            if (Array.isArray(olderFound) && olderFound.length === 1) {
+              target = olderFound[0];
+              matchedBy = 'unique_paise';
+            }
           }
         }
 
