@@ -270,7 +270,17 @@ window.BookingApp = (() => {
     document.getElementById('nav-brand').innerHTML = renderLockup(ev);
     document.getElementById('footer-brand').innerHTML = renderLockup(ev);
 
-    document.getElementById('hero-theme-title').textContent = ev.themeTitle || 'What If?';
+    const rawTitle = (ev.themeTitle || 'What If?').trim();
+    const words = rawTitle.split(/\s+/);
+    const titleEl = document.getElementById('hero-theme-title');
+    if (titleEl) {
+      if (words.length > 1) {
+        const last = words.pop();
+        titleEl.innerHTML = `${escapeHtml(words.join(' '))} <span class="accent">${escapeHtml(last)}</span>`;
+      } else {
+        titleEl.innerHTML = `<span class="accent">${escapeHtml(rawTitle)}</span>`;
+      }
+    }
     document.getElementById('hero-theme-subtitle').textContent =
       ev.themeSubtitle || 'The questions that change everything';
     document.getElementById('hero-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';

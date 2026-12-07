@@ -432,14 +432,16 @@ body.intro-ready .hero-stagger.d2 {
 
 .hero-title {
   margin: 0 0 14px;
-  font-size: clamp(2.35rem, 5vw, 4.1rem);
+  font-size: clamp(3.35rem, 7.6vw, 5.75rem);
   font-weight: 900;
-  line-height: 1.04;
-  letter-spacing: -0.035em;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  color: #ffffff;
 }
 
 .hero-title .accent {
   color: var(--ted-red);
+  text-shadow: 0 0 36px rgba(235, 0, 40, 0.42);
 }
 
 .hero-subtitle {
