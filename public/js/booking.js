@@ -281,7 +281,30 @@ window.BookingApp = (() => {
     document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
-    document.getElementById('footer-contact').textContent = ev.contactEmail || 'tedxcsacademy@gmail.com';
+    const emailStr = ev.contactEmail || 'tedxcsacademy@gmail.com';
+    const phoneStr = ev.contactPhone || '+91 96119 82418';
+    const telHref = `tel:${phoneStr.replace(/[^+\d]/g, '')}`;
+
+    const footerContactEl = document.getElementById('footer-contact');
+    if (footerContactEl) {
+      footerContactEl.textContent = emailStr;
+      footerContactEl.href = `mailto:${emailStr}`;
+    }
+    const footerPhoneEl = document.getElementById('footer-phone');
+    if (footerPhoneEl) {
+      footerPhoneEl.textContent = phoneStr;
+      footerPhoneEl.href = telHref;
+    }
+    const venuePhoneEl = document.getElementById('venue-card-phone');
+    if (venuePhoneEl) {
+      venuePhoneEl.textContent = phoneStr;
+      venuePhoneEl.href = telHref;
+    }
+    const venueEmailEl = document.getElementById('venue-card-email');
+    if (venueEmailEl) {
+      venueEmailEl.textContent = emailStr;
+      venueEmailEl.href = `mailto:${emailStr}`;
+    }
 
     const mapUrl = ev.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
     for (const linkId of ['hero-venue-link', 'venue-map-link', 'faq-venue-link', 'footer-map-link']) {

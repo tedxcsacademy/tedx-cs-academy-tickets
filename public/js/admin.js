@@ -1328,6 +1328,7 @@ window.AdminApp = (() => {
     document.getElementById('cfg-ev-addr').value = event.venueAddress || '';
     document.getElementById('cfg-ev-map').value = event.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
     document.getElementById('cfg-ev-email').value = event.contactEmail || '';
+    document.getElementById('cfg-ev-phone').value = event.contactPhone || '+91 96119 82418';
     document.getElementById('cfg-ev-capacity').value = event.totalCapacity || 100;
     document.getElementById('cfg-ev-manual').checked = event.requireManualVerification !== false;
 
@@ -1460,6 +1461,7 @@ window.AdminApp = (() => {
       venueAddress: document.getElementById('cfg-ev-addr').value.trim(),
       venueMapUrl: document.getElementById('cfg-ev-map').value.trim() || 'https://share.google/V2NxaaXZuupWZ4OjQ',
       contactEmail: document.getElementById('cfg-ev-email').value.trim(),
+      contactPhone: document.getElementById('cfg-ev-phone').value.trim(),
       totalCapacity: Number(document.getElementById('cfg-ev-capacity').value) || 100,
       requireManualVerification: document.getElementById('cfg-ev-manual').checked
     };

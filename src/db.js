@@ -111,7 +111,7 @@ const DEFAULT_CONFIG = {
     venueAddress: 'Kovaipudur, Coimbatore, Tamil Nadu 641042',
     venueMapUrl: 'https://share.google/V2NxaaXZuupWZ4OjQ',
     contactEmail: 'tedxcsacademy@gmail.com',
-    contactPhone: '',
+    contactPhone: '+91 96119 82418',
     totalCapacity: 100,
     requireManualVerification: true,
     disclaimer: 'This independent TEDxYouth event is operated under license from TED.'
