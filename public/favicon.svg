@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <path fill="#EB0028" d="M1 21 H17 V26.8 H11.9 V46 H6.1 V26.8 H1 Z"/>
-  <path fill="#EB0028" d="M19 21 H32.5 V26.6 H24.8 V30.8 H31.5 V36.2 H24.8 V40.4 H32.5 V46 H19 Z"/>
-  <path fill="#EB0028" fill-rule="evenodd" d="M35 21 H42.5 C48.4 21 51 25.3 51 33.5 C51 41.7 48.4 46 42.5 46 H35 Z M40.6 26.6 V40.4 H42.1 C44.6 40.4 45.5 38.2 45.5 33.5 C45.5 28.8 44.6 26.6 42.1 26.6 Z"/>
-  <path fill="#EB0028" d="M51 19 H55.2 L57.25 23.4 L59.3 19 H63.5 L59.4 27 L63.5 35 H59.3 L57.25 30.6 L55.2 35 H51 L55.1 27 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="geometricPrecision">
+  <path fill="#EB0028" d="M0 9 H8 V12 H5.5 V24 H2.5 V12 H0 Z"/>
+  <path fill="#EB0028" d="M9 9 H16 V12 H12 V15 H15.5 V18 H12 V21 H16 V24 H9 Z"/>
+  <path fill="#EB0028" fill-rule="evenodd" d="M17 9 H20.8 C23.3 9 24.4 11.4 24.4 16.5 C24.4 21.6 23.3 24 20.8 24 H17 Z M20 12 V21 H20.7 C21.5 21 21.7 19.6 21.7 16.5 C21.7 13.4 21.5 12 20.7 12 Z"/>
+  <path fill="#EB0028" d="M25 8 H27.2 L28.5 10.6 L29.8 8 H32 L29.6 12.1 L32 16.5 H29.8 L28.5 13.8 L27.2 16.5 H25 L27.4 12.1 Z"/>
 </svg>
