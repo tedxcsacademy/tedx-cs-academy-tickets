@@ -564,7 +564,15 @@ export default {
           body = {
             utr: sp.get('utr') || sp.get('reference') || '',
             amount: sp.get('amount') || '',
-            rawText: sp.get('rawText') || sp.get('text') || sp.get('message') || sp.get('sms') || ''
+            rawText:
+              sp.get('rawText') ||
+              sp.get('text') ||
+              sp.get('message') ||
+              sp.get('sms') ||
+              sp.get('msg') ||
+              sp.get('content') ||
+              sp.get('body') ||
+              ''
           };
         } else if (rawBody.trim().startsWith('{')) {
           try {
@@ -579,7 +587,10 @@ export default {
 
         let utr = sanitizeText(body.utr || body.reference || '', 80);
         let amount = Number(body.amount || 0);
-        const rawText = sanitizeText(body.rawText || body.text || body.message || body.sms || '', 2000);
+        const rawText = sanitizeText(
+          body.rawText || body.text || body.message || body.sms || body.msg || body.content || body.body || '',
+          2000
+        );
 
         if ((!utr || !amount) && rawText) {
           const parsed = extractBankCreditFromText(rawText);
