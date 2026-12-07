@@ -271,15 +271,9 @@ window.BookingApp = (() => {
     document.getElementById('footer-brand').innerHTML = renderLockup(ev);
 
     const rawTitle = (ev.themeTitle || 'What If?').trim();
-    const words = rawTitle.split(/\s+/);
     const titleEl = document.getElementById('hero-theme-title');
     if (titleEl) {
-      if (words.length > 1) {
-        const last = words.pop();
-        titleEl.innerHTML = `${escapeHtml(words.join(' '))} <span class="accent">${escapeHtml(last)}</span>`;
-      } else {
-        titleEl.innerHTML = `<span class="accent">${escapeHtml(rawTitle)}</span>`;
-      }
+      titleEl.textContent = rawTitle;
     }
     document.getElementById('hero-theme-subtitle').textContent =
       ev.themeSubtitle || 'The questions that change everything';
@@ -1392,7 +1386,7 @@ window.BookingApp = (() => {
       finishIntro();
     } else {
       if (skipBtn) skipBtn.addEventListener('click', finishIntro);
-      setTimeout(finishIntro, 1850);
+      setTimeout(finishIntro, 2250);
     }
 
     const revealTargets = document.querySelectorAll('.reveal-on-scroll, .section, .speaker-card, .venue-card, .booking-panel, .faq-item');
