@@ -164,6 +164,45 @@ function base64ToBytes(b64) {
   return bytes;
 }
 
+function extractBankCreditFromText(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return { ignored: false, utr: '', amount: 0 };
+
+  const beforeBal =
+    clean.split(/\b(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|clear\s+bal(?:ance)?|total\s+bal(?:ance)?|closing\s+bal(?:ance)?)\b/i)[0] ||
+    clean;
+
+  const hasCreditCue = /\b(credited|deposited|received)\b/i.test(beforeBal) || /\bUPI\/CR\b/i.test(clean);
+  const hasDebitOrOtpCue = /\b(debited|withdrawn|spent|otp|one[\s-]time[\s-]password)\b/i.test(beforeBal);
+  if (hasDebitOrOtpCue && !hasCreditCue) {
+    return { ignored: true, reason: 'Ignored non-credit SMS (debit/OTP).', utr: '', amount: 0 };
+  }
+  if (!hasCreditCue) {
+    return { ignored: true, reason: 'Ignored SMS without bank credit keywords.', utr: '', amount: 0 };
+  }
+
+  const amtMatch =
+    beforeBal.match(/(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i) ||
+    beforeBal.match(/\b(?:of|by|with|for)\s+([0-9][0-9,]*\.[0-9]{2})\b/i);
+  const amount = amtMatch ? Number(amtMatch[1].replace(/,/g, '')) : 0;
+
+  const refPatterns = [
+    /(?:UTR|UPI\s*Ref(?:\s*No\.?)?|Ref(?:\s*No\.?|\s*no)?|Reference\s*(?:No\.?|ID)?|Txn\s*(?:ID|Ref)|IMPS\s*Ref(?:\s*No\.?)?)\s*[:#-]?\s*([A-Z0-9]{10,22})/i,
+    /\bUPI[:\/](?:CR\/|DR\/|P2[AM]\/)?([0-9]{12})\b/i,
+    /\b([0-9]{12})\b/
+  ];
+
+  let utr = '';
+  for (const pat of refPatterns) {
+    const m = clean.match(pat);
+    if (m && m[1]) {
+      utr = m[1].trim().toUpperCase();
+      break;
+    }
+  }
+  return { ignored: false, utr, amount: Number.isFinite(amount) ? amount : 0 };
+}
+
 function generateQrDataUrl(text) {
   const qr = qrcode(0, 'M');
   qr.addData(text);
@@ -517,10 +556,39 @@ export default {
           return json({ error: 'Unauthorized webhook secret. Set BANK_WEBHOOK_SECRET in Worker secrets.' }, 401);
         }
 
-        const body = await request.json();
-        const utr = sanitizeText(body.utr || body.reference || '', 80);
-        const amount = Number(body.amount || 0);
-        const rawText = sanitizeText(body.rawText || '', 2000);
+        const contentType = (request.headers.get('content-type') || '').toLowerCase();
+        const rawBody = await request.text();
+        let body = {};
+        if (contentType.includes('application/x-www-form-urlencoded')) {
+          const sp = new URLSearchParams(rawBody);
+          body = {
+            utr: sp.get('utr') || sp.get('reference') || '',
+            amount: sp.get('amount') || '',
+            rawText: sp.get('rawText') || sp.get('text') || sp.get('message') || sp.get('sms') || ''
+          };
+        } else if (rawBody.trim().startsWith('{')) {
+          try {
+            body = JSON.parse(rawBody);
+          } catch {
+            // MacroDroid SMS bodies can contain raw newlines/quotes inside JSON templates
+            body = { rawText: rawBody };
+          }
+        } else {
+          body = { rawText: rawBody };
+        }
+
+        let utr = sanitizeText(body.utr || body.reference || '', 80);
+        let amount = Number(body.amount || 0);
+        const rawText = sanitizeText(body.rawText || body.text || body.message || body.sms || '', 2000);
+
+        if ((!utr || !amount) && rawText) {
+          const parsed = extractBankCreditFromText(rawText);
+          if (parsed.ignored && !utr && (!amount || amount <= 0)) {
+            return json({ ok: true, matched: false, ignored: true, message: parsed.reason });
+          }
+          if (!utr && parsed.utr) utr = sanitizeText(parsed.utr, 80);
+          if ((!amount || amount <= 0) && parsed.amount > 0) amount = parsed.amount;
+        }
 
         if (!utr && (!amount || amount <= 0)) {
           return json({ error: 'Missing valid UTR / reference number or exact credited amount.' }, 400);
