@@ -3,6 +3,8 @@ window.BookingApp = (() => {
   const SB = window.TEDxSupabase;
 
   const MAX_TICKETS_PER_ACCOUNT = 5;
+  const BOOKING_DRAFT_PREFIX = 'tedx_booking_draft_v1_';
+  const BOOKING_DRAFT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
   let config = null;
   let currentUser = null;
   let userBookedCount = 0;
@@ -10,7 +12,7 @@ window.BookingApp = (() => {
   let selectedTierId = null;
   let quantity = 1;
   let attendeesDraft = [];
-  let qrMode = 'dynamic';
+  let qrMode = 'static';
   let screenshotFile = null;
   let countdownInterval = null;
   let lockedBaseTotal = null;
@@ -20,6 +22,141 @@ window.BookingApp = (() => {
   let paiseHoldTimer = null;
   let paymentSessionExpired = false;
   let submitInFlight = false;
+  let restoredForUserId = null;
+  let restoringDraft = false;
+
+  function getDraftStorageKey(userId = currentUser?.id) {
+    return userId ? `${BOOKING_DRAFT_PREFIX}${userId}` : '';
+  }
+
+  function saveBookingDraft() {
+    if (restoringDraft || !currentUser?.id) return;
+    try {
+      if (currentStep === 2 || currentStep === 3) {
+        syncAttendeesDraft();
+      }
+      const key = getDraftStorageKey(currentUser.id);
+      if (!key) return;
+      const utrEl = document.getElementById('pay-utr');
+      const dateEl = document.getElementById('pay-date');
+      const noteEl = document.getElementById('pay-note');
+      const payload = {
+        savedAt: Date.now(),
+        selectedTierId,
+        quantity,
+        currentStep,
+        attendeesDraft,
+        payUtr: utrEl ? utrEl.value : '',
+        payDate: dateEl ? dateEl.value : '',
+        payNote: noteEl ? noteEl.value : '',
+        lockedBaseTotal,
+        lockedPaiseOffset,
+        lockedHoldExpiresAt
+      };
+      localStorage.setItem(key, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota / private-browsing errors
+    }
+  }
+
+  function clearBookingDraft(userId = currentUser?.id) {
+    try {
+      const key = getDraftStorageKey(userId);
+      if (key) localStorage.removeItem(key);
+    } catch {}
+  }
+
+  function readBookingDraft(userId) {
+    try {
+      const key = getDraftStorageKey(userId);
+      if (!key) return null;
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > BOOKING_DRAFT_MAX_AGE_MS) {
+        localStorage.removeItem(key);
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  async function restoreBookingDraftOnLogin(user) {
+    await refreshAccountTicketCount(user);
+    if (!currentUser || currentUser.id !== user.id) return;
+    const draft = readBookingDraft(user.id);
+    if (!draft) return;
+
+    const remainingAllowed = Math.max(0, MAX_TICKETS_PER_ACCOUNT - userBookedCount);
+    if (remainingAllowed <= 0) {
+      clearBookingDraft(user.id);
+      return;
+    }
+
+    restoringDraft = true;
+    try {
+      if (draft.selectedTierId) {
+        const candidate = (config?.tiers || []).find((t) => t.id === draft.selectedTierId);
+        if (candidate && getTierWindowState(candidate).open) {
+          selectedTierId = candidate.id;
+          renderTiers();
+          const tierSel = document.getElementById('step1-tier');
+          if (tierSel) tierSel.value = selectedTierId;
+        }
+      }
+
+      const selTier = getSelectedTier();
+      const maxBySeats = selTier ? Math.max(1, Number(selTier.remaining || 1)) : remainingAllowed;
+      const clampedQty = Math.min(Math.max(1, Number(draft.quantity) || 1), remainingAllowed, maxBySeats);
+      quantity = clampedQty;
+      const qtySel = document.getElementById('step1-qty');
+      if (qtySel) qtySel.value = String(quantity);
+      updateQtyControlForAccount();
+
+      if (Array.isArray(draft.attendeesDraft) && draft.attendeesDraft.length > 0) {
+        attendeesDraft = draft.attendeesDraft.map((a) => ({ ...(a || {}) }));
+        syncAttendeesDraft();
+      }
+
+      const utrEl = document.getElementById('pay-utr');
+      const dateEl = document.getElementById('pay-date');
+      const noteEl = document.getElementById('pay-note');
+      if (utrEl && typeof draft.payUtr === 'string') utrEl.value = draft.payUtr;
+      if (dateEl && typeof draft.payDate === 'string' && draft.payDate) dateEl.value = draft.payDate;
+      if (noteEl && typeof draft.payNote === 'string') noteEl.value = draft.payNote;
+
+      if (
+        draft.lockedBaseTotal &&
+        draft.lockedPaiseOffset &&
+        draft.lockedHoldExpiresAt &&
+        Date.now() < Number(draft.lockedHoldExpiresAt)
+      ) {
+        lockedBaseTotal = Number(draft.lockedBaseTotal);
+        lockedPaiseOffset = Number(draft.lockedPaiseOffset);
+        lockedHoldExpiresAt = Number(draft.lockedHoldExpiresAt);
+      }
+
+      const targetStep = Number(draft.currentStep || 1);
+      if (targetStep === 2 && selTier && getTierWindowState(selTier).open) {
+        goStep(2);
+        toast('Restored your saved attendee details.', 'success');
+      } else if (targetStep === 3 && selTier && getTierWindowState(selTier).open) {
+        renderAttendeeForms();
+        if (validateStep2({ silent: true })) {
+          goStep(3);
+          toast('Restored your checkout progress & reserved amount.', 'success');
+        } else {
+          goStep(2);
+        }
+      }
+    } finally {
+      restoringDraft = false;
+      saveBookingDraft();
+    }
+  }
 
   const CATEGORY_OPTIONS = [
     'CS Academy Student',
@@ -133,6 +270,13 @@ window.BookingApp = (() => {
       initStep1Controls();
       initDropzone();
       setDefaultPayDate();
+      for (const id of ['pay-utr', 'pay-date', 'pay-note']) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('input', () => saveBookingDraft());
+          el.addEventListener('change', () => saveBookingDraft());
+        }
+      }
 
       const session = await SB.getSession();
       applyAuthState(session?.user || null);
@@ -246,6 +390,7 @@ window.BookingApp = (() => {
     const qtySelect = document.getElementById('step1-qty');
     if (qtySelect) qtySelect.value = String(quantity);
     updateQtyControlForAccount();
+    saveBookingDraft();
   }
 
   function applyAuthState(user) {
@@ -257,6 +402,7 @@ window.BookingApp = (() => {
     const banner = document.getElementById('signed-in-user-banner');
 
     if (!user) {
+      restoredForUserId = null;
       userBookedCount = 0;
       releasePaiseHold(false);
       setPaymentExpiredUi(false);
@@ -269,7 +415,13 @@ window.BookingApp = (() => {
 
     gate.style.display = 'none';
     flow.style.display = 'block';
-    refreshAccountTicketCount(user);
+    const isFreshLoginSession = restoredForUserId !== user.id;
+    restoredForUserId = user.id;
+    if (isFreshLoginSession) {
+      restoreBookingDraftOnLogin(user);
+    } else {
+      refreshAccountTicketCount(user);
+    }
 
     const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email;
     const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
@@ -490,6 +642,7 @@ window.BookingApp = (() => {
     const sel = document.getElementById('step1-tier');
     if (sel) sel.value = tierId;
     updateStep1Summary();
+    saveBookingDraft();
     if (scrollToBooking) {
       document.getElementById('book').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -521,12 +674,14 @@ window.BookingApp = (() => {
       selectedTierId = tierSelect.value;
       renderTiers();
       updateStep1Summary();
+      saveBookingDraft();
     });
 
     qtySelect.addEventListener('change', () => {
       quantity = Number(qtySelect.value) || 1;
       releasePaiseHold();
       updateStep1Summary();
+      saveBookingDraft();
     });
 
     updateStep1Summary();
@@ -869,6 +1024,7 @@ window.BookingApp = (() => {
           }
           renderAttendeeForms();
         }
+        saveBookingDraft();
       });
 
       if (el.tagName !== 'SELECT') {
@@ -895,10 +1051,12 @@ window.BookingApp = (() => {
       attendeesDraft[i].city = p.city;
     }
     renderAttendeeForms();
+    saveBookingDraft();
     toast('Copied contact details to all attendees.', 'success');
   }
 
-  function validateStep2() {
+  function validateStep2(opts = {}) {
+    const { silent = false } = opts;
     syncAttendeesDraft();
     const fieldsToCheck = ['fullName', 'email', 'phone', 'dob', 'institution', 'city'];
     let firstBadEl = null;
@@ -912,7 +1070,7 @@ window.BookingApp = (() => {
           const inp = document.querySelector(`[data-idx="${i}"][data-field="${field}"]`);
           if (inp) inp.value = res.normalized;
         }
-        applyFieldValidationUi(i, field, res);
+        if (!silent) applyFieldValidationUi(i, field, res);
         if (!res.valid && !firstBadEl) {
           firstBadEl = document.querySelector(`[data-idx="${i}"][data-field="${field}"]`);
           firstErrorMsg = `Attendee #${i + 1}: ${res.error}`;
@@ -921,15 +1079,18 @@ window.BookingApp = (() => {
     }
 
     if (firstBadEl) {
-      toast(firstErrorMsg);
-      firstBadEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      firstBadEl.focus();
+      if (!silent) {
+        toast(firstErrorMsg);
+        firstBadEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        firstBadEl.focus();
+      }
       return false;
     }
     return true;
   }
 
-  function goStep(step) {
+  function goStep(step, opts = {}) {
+    const { skipScroll = false } = opts;
     if (!currentUser) {
       toast('Please sign in with Google first.');
       return;
@@ -969,11 +1130,15 @@ window.BookingApp = (() => {
     if (step === 2) renderAttendeeForms();
     if (step === 3) {
       Promise.resolve(renderPaymentStep()).then(() => {
-        if (currentStep === 3) scrollToBookingPanel('#step-panel-3');
+        saveBookingDraft();
+        if (!skipScroll && currentStep === 3) scrollToBookingPanel('#step-panel-3');
       });
     }
-    const scrollTarget = step === 3 ? '#step-panel-3' : step === 2 ? '#step-panel-2' : '#booking-shell';
-    scrollToBookingPanel(scrollTarget);
+    saveBookingDraft();
+    if (!skipScroll) {
+      const scrollTarget = step === 3 ? '#step-panel-3' : step === 2 ? '#step-panel-2' : '#booking-shell';
+      scrollToBookingPanel(scrollTarget);
+    }
   }
 
   function scrollToBookingPanel(selector = '#booking-shell') {
@@ -1156,6 +1321,7 @@ window.BookingApp = (() => {
     if (utrEl) utrEl.value = '';
     if (noteEl) noteEl.value = '';
     goStep(1);
+    saveBookingDraft();
     toast('Payment cancelled and unique paise slot released.');
   }
 
@@ -1656,6 +1822,7 @@ window.BookingApp = (() => {
       scrollToBookingPanel('#step-panel-result');
 
       toast('Booking submitted! Verification may take up to 1 day (24 hours).', 'success');
+      clearBookingDraft();
       releasePaiseHold(false);
       config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
@@ -1724,6 +1891,7 @@ window.BookingApp = (() => {
   }
 
   function resetBooking() {
+    clearBookingDraft();
     attendeesDraft = [];
     quantity = 1;
     releasePaiseHold();
