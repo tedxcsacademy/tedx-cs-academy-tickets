@@ -2369,8 +2369,9 @@ table.data-table tr:hover td {
    FEATURED SPEAKERS GRID & POSTER LIGHTBOX
    ============================================================ */
 .speakers-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 20px;
 }
 
@@ -2378,6 +2379,8 @@ table.data-table tr:hover td {
   position: relative;
   display: flex;
   flex-direction: column;
+  flex: 1 1 300px;
+  max-width: 375px;
   background: linear-gradient(175deg, rgba(22, 22, 29, 0.96), rgba(10, 10, 14, 0.99));
   border: 1px solid var(--border-subtle);
   border-radius: 20px;
@@ -2515,15 +2518,19 @@ table.data-table tr:hover td {
 }
 
 @media (max-width: 1120px) {
-  .speakers-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .speaker-card {
+    flex: 1 1 280px;
+    max-width: 440px;
   }
 }
 
 @media (max-width: 600px) {
   .speakers-grid {
-    grid-template-columns: 1fr;
     gap: 16px;
+  }
+  .speaker-card {
+    flex: 1 1 100%;
+    max-width: 100%;
   }
 }
 
