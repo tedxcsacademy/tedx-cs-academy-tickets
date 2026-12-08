@@ -903,14 +903,15 @@ function normalizeSceeneOrderPayload(raw) {
   return { orderId, name, email, phone, quantity, totalAmount, tierName, coupon, registeredAt, attendees };
 }
 
-async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sourceTag = 'sceene-import') {
+async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sourceTag = 'sceene-import', explicitFallbackUid = null) {
   const sbHeaders = {
     apikey: sbSecret,
     Authorization: `Bearer ${sbSecret}`,
     'Content-Type': 'application/json',
     Prefer: 'return=representation'
   };
-  const { map: userMap, fallbackId } = await resolveSupabaseUserIdMap(sbUrl, sbSecret);
+  const { map: userMap, fallbackId: discoveredFallback } = await resolveSupabaseUserIdMap(sbUrl, sbSecret);
+  const fallbackId = discoveredFallback || explicitFallbackUid;
   if (!fallbackId) {
     throw new Error('No Supabase auth user found to link imported Sceene orders. Sign in once as admin first.');
   }
@@ -1177,6 +1178,37 @@ export default {
         return json({ ok: true, marked });
       }
 
+      // Check verified payment status for currently signed-in user (matches uploaded Sceene CSV / webhook OR direct booking)
+      if (method === 'GET' && pathname === '/api/me/verified-status') {
+        const auth = request.headers.get('authorization') || '';
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        const apiKeyForUser = sbSecret || 'sb_publishable_VxekKTkN2jgFJkRIQsuBMQ_pd4OhOn7';
+        if (!auth.startsWith('Bearer ')) {
+          return json({ error: 'Authentication required.' }, 401);
+        }
+        const userRes = await fetch(`${sbUrl}/auth/v1/user`, {
+          headers: { apikey: apiKeyForUser, Authorization: auth }
+        });
+        if (!userRes.ok) {
+          return json({ error: 'Invalid session.' }, 401);
+        }
+        const user = await userRes.json();
+        const userEmail = String(user?.email || '').trim().toLowerCase();
+        if (!sbSecret) {
+          return json({ ok: false, error: 'SUPABASE_SECRET_KEY not set' }, 500);
+        }
+        const orParts = [`user_id.eq.${user.id}`];
+        if (userEmail) orParts.push(`email.ilike.${encodeURIComponent(userEmail)}`);
+        const tRes = await fetch(
+          `${sbUrl}/rest/v1/tickets?or=(${orParts.join(',')})&status=eq.VERIFIED&select=id,ticket_id,full_name,tier_name,booking_ref,email`,
+          { headers: { apikey: sbSecret, Authorization: `Bearer ${sbSecret}` } }
+        );
+        const list = tRes.ok ? await tRes.json() : [];
+        const rows = Array.isArray(list) ? list : [];
+        return json({ ok: true, verifiedCount: rows.length, tickets: rows });
+      }
+
       // Admin-triggered E-Ticket Email Dispatch (from Admin Dashboard after Verify or Resend Email)
       if (method === 'POST' && pathname === '/api/send-ticket-email') {
         const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
@@ -1403,7 +1435,14 @@ export default {
         if (orders.length === 0) {
           return json({ error: 'Provide at least one Sceene order in orders[].' }, 400);
         }
-        const out = await importSceeneOrdersToSupabase(env, sbUrl, sbSecret, orders, 'admin-sceene-csv');
+        const out = await importSceeneOrdersToSupabase(
+          env,
+          sbUrl,
+          sbSecret,
+          orders,
+          'admin-sceene-csv',
+          body.fallbackUid || adminUser.id || null
+        );
         return json(out);
       }
 
@@ -1452,7 +1491,8 @@ export default {
           'Content-Type': 'application/json',
           Prefer: 'return=representation'
         };
-        const { fallbackId } = await resolveSupabaseUserIdMap(sbUrl, sbSecret);
+        const { fallbackId: discoveredId } = await resolveSupabaseUserIdMap(sbUrl, sbSecret);
+        const fallbackId = discoveredId || body.fallbackUid || adminUser.id;
         if (!fallbackId) {
           return json({ error: 'No Supabase auth user found to own bulk tickets.' }, 500);
         }

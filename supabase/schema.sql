@@ -185,6 +185,7 @@ on public.bookings for select
 to authenticated
 using (
   (select auth.uid()) = user_id
+  or lower(primary_email) = lower(coalesce((select auth.jwt()) ->> 'email', ''))
   or lower(coalesce((select auth.jwt()) ->> 'email', '')) = 'tedxcsacademy@gmail.com'
 );
 
@@ -223,6 +224,7 @@ on public.tickets for select
 to authenticated
 using (
   (select auth.uid()) = user_id
+  or lower(email) = lower(coalesce((select auth.jwt()) ->> 'email', ''))
   or lower(coalesce((select auth.jwt()) ->> 'email', '')) = 'tedxcsacademy@gmail.com'
 );
 

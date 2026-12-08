@@ -269,13 +269,12 @@
             Register for Event
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </a>
-          <button type="button" class="btn btn-secondary" id="hero-already-reg-btn" onclick="window.BookingApp.markSceeneRegistered(true)">
-            Already Registered on Sceene ✓
+          <button type="button" class="btn btn-secondary" id="hero-verify-paid-btn" onclick="window.TEDxSupabase.signInWithGoogle()">
+            Already Paid? Verify Status
           </button>
         </div>
         <div id="hero-registered-state" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;">
-          <span class="status-pill status-VERIFIED" style="font-size:0.86rem;padding:8px 16px;">✓ Registered via Sceene</span>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="window.BookingApp.markSceeneRegistered(false)">Book Another Pass →</button>
+          <span class="status-pill status-VERIFIED" style="font-size:0.86rem;padding:8px 16px;">✓ Payment Verified — Registered</span>
         </div>
       </div>
 
@@ -444,9 +443,6 @@
           <a href="https://sceene.in/tedx-cs-academy-tickets" class="btn btn-primary" style="min-width:250px;justify-content:center;">
             Register for Event →
           </a>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="window.BookingApp.markSceeneRegistered(true)">
-            I've Already Registered on Sceene ✓
-          </button>
         </div>
         <p style="margin:14px 0 0;font-size:0.76rem;color:var(--text-muted);">
           Redirects directly to <strong>sceene.in/tedx-cs-academy-tickets</strong>. Your QR ticket will be sent straight by Sceene.

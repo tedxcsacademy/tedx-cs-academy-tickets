@@ -411,18 +411,10 @@ window.BookingApp = (() => {
     }
   }
 
-  const SCEENE_REGISTERED_KEY = 'tedx_sceene_registered_v1';
-
-  function isSceeneRegisteredLocally() {
-    try {
-      return localStorage.getItem(SCEENE_REGISTERED_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
+  let userVerifiedPaidCount = 0;
 
   function isUserAlreadyRegistered() {
-    return isSceeneRegisteredLocally() || userBookedCount > 0;
+    return userVerifiedPaidCount > 0;
   }
 
   function applySceeneRegisteredUi() {
@@ -441,78 +433,76 @@ window.BookingApp = (() => {
     if (config) renderTiers();
   }
 
-  function markSceeneRegistered(flag = true) {
-    try {
-      if (flag) {
-        localStorage.setItem(SCEENE_REGISTERED_KEY, '1');
-      } else {
-        localStorage.removeItem(SCEENE_REGISTERED_KEY);
-      }
-    } catch {
-      // ignore storage errors
-    }
-    applySceeneRegisteredUi();
-    if (flag) {
-      toast('Registration status saved — Register button & booking section hidden.', 'success');
-    } else {
-      const bookSection = document.getElementById('book');
-      if (bookSection) bookSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }
-
   function checkSceeneReturnParam() {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const reg = (params.get('registered') || params.get('sceene') || params.get('booked') || '').toLowerCase();
-      if (reg === '1' || reg === 'true' || reg === 'sceene' || reg === 'success') {
-        localStorage.setItem(SCEENE_REGISTERED_KEY, '1');
-        params.delete('registered');
-        params.delete('sceene');
-        params.delete('booked');
-        const cleanQuery = params.toString();
-        const nextUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
-        window.history.replaceState({}, '', nextUrl);
-      }
-    } catch {
-      // ignore URL parse errors
-    }
     applySceeneRegisteredUi();
   }
 
   async function refreshAccountTicketCount(user) {
     if (!user) {
       userBookedCount = 0;
+      userVerifiedPaidCount = 0;
       applySceeneRegisteredUi();
       updateQtyControlForAccount();
       return;
     }
     try {
-      const { count, error } = await SB.client
-        .from('tickets')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', user.id)
-        .in('status', ['PENDING_VERIFICATION', 'VERIFIED']);
-      if (!error && typeof count === 'number') {
-        userBookedCount = count;
+      let verifiedCount = 0;
+      let totalOwned = 0;
+
+      // 1. Check Worker verified-status endpoint (matches uploaded Sceene CSV/webhook by email OR user_id where status = VERIFIED)
+      try {
+        const session = await SB.getSession();
+        const token = session?.access_token;
+        if (token) {
+          const res = await fetch('/api/me/verified-status', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (res.ok) {
+            const out = await res.json();
+            if (typeof out.verifiedCount === 'number') {
+              verifiedCount = out.verifiedCount;
+            }
+          }
+        }
+      } catch {
+        // fallback cleanly to Supabase RLS query below
       }
+
+      // 2. Also query Supabase directly for user's own pending + verified tickets
+      const [{ count: allCnt, error: allErr }, { count: verCnt, error: verErr }] = await Promise.all([
+        SB.client
+          .from('tickets')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .in('status', ['PENDING_VERIFICATION', 'VERIFIED']),
+        SB.client
+          .from('tickets')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .eq('status', 'VERIFIED')
+      ]);
+
+      if (!allErr && typeof allCnt === 'number') totalOwned = allCnt;
+      if (!verErr && typeof verCnt === 'number') verifiedCount = Math.max(verifiedCount, verCnt);
+
+      userBookedCount = Math.max(totalOwned, verifiedCount);
+      userVerifiedPaidCount = verifiedCount;
+
       const callout = document.getElementById('my-tickets-callout');
       const calloutBtn = document.getElementById('callout-my-tickets-link');
       const calloutText = document.getElementById('callout-my-tickets-text');
       if (callout) {
-        if (userBookedCount > 0) {
-          callout.style.display = 'flex';
-          if (calloutText) {
-            calloutText.textContent = `You have ${userBookedCount} pass${userBookedCount === 1 ? '' : 'es'} linked to this Google account.`;
-          }
-          if (calloutBtn) {
-            calloutBtn.textContent = `⬇ Download / View My E-Tickets (${userBookedCount})`;
-          }
-        } else {
-          callout.style.display = 'none';
-        }
+        callout.style.display = 'none';
+      }
+      if (calloutText && userVerifiedPaidCount > 0) {
+        calloutText.textContent = `Verified payment confirmed (${userVerifiedPaidCount} pass${userVerifiedPaidCount === 1 ? '' : 'es'}).`;
+      }
+      if (calloutBtn && userVerifiedPaidCount > 0) {
+        calloutBtn.textContent = `✓ Payment Verified (${userVerifiedPaidCount})`;
       }
     } catch {
       userBookedCount = 0;
+      userVerifiedPaidCount = 0;
     }
     applySceeneRegisteredUi();
     updateQtyControlForAccount();
@@ -892,7 +882,7 @@ window.BookingApp = (() => {
     saveBookingDraft();
     if (scrollToBooking) {
       if (isUserAlreadyRegistered()) {
-        toast('You are already registered! Tap "Book Another Pass" at the top if booking for someone else.', 'success');
+        toast('Your paid registration is already verified!', 'success');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -2516,7 +2506,6 @@ window.BookingApp = (() => {
     copyExactAmount,
     copyUpiAndOpenGpay,
     downloadQrImage,
-    markSceeneRegistered,
     submitBooking,
     resetBooking
   };

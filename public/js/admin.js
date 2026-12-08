@@ -865,70 +865,194 @@ window.AdminApp = (() => {
   }
 
   function previewSceeneImport() {
-    const raw = document.getElementById('sceene-csv-input')?.value || '';
     const outEl = document.getElementById('sceene-import-results');
-    const orders = parseSceeneOrdersInput(raw);
-    const activeOrders = orders.filter((o) => !o.isCancelled);
-    parsedSceeneOrders = activeOrders;
-    if (orders.length === 0) {
-      outEl.innerHTML = `<div style="color:var(--crimson);font-size:0.86rem;">No valid orders found. Make sure Email or Phone is present in the CSV.</div>`;
-      return;
-    }
+    try {
+      const raw = document.getElementById('sceene-csv-input')?.value || '';
+      const orders = parseSceeneOrdersInput(raw);
+      const activeOrders = orders.filter((o) => !o.isCancelled);
+      parsedSceeneOrders = activeOrders;
+      if (orders.length === 0) {
+        outEl.innerHTML = `<div style="color:var(--crimson);font-size:0.86rem;">No valid orders found. Make sure Email or Phone is present in the CSV.</div>`;
+        return;
+      }
 
-    const existingUtrs = new Set(allBookings.map((b) => String(b.utr_number || '').toLowerCase()));
-    const rowsHtml = orders
-      .map((o) => {
-        const dedupeKey = o.order_id
+      const existingUtrs = new Set((dashboardData?.bookings || []).map((b) => String(b.utr_number || '').toLowerCase()));
+      const rowsHtml = orders
+        .map((o) => {
+          const dedupeKey = o.order_id
+            ? `sceene-${o.order_id.toLowerCase()}`
+            : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
+          const isDup = existingUtrs.has(dedupeKey);
+          const statusPill = o.isCancelled
+            ? `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`
+            : isDup
+              ? '<span class="status-pill status-REJECTED">Already Imported</span>'
+              : '<span class="status-pill status-VERIFIED">Ready</span>';
+          const metaExtra = [
+            o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
+            o.booked_by ? `By: ${escapeHtml(o.booked_by)}` : ''
+          ]
+            .filter(Boolean)
+            .join(' • ');
+          return `
+            <tr>
+              <td><strong>${escapeHtml(o.name)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.email || o.phone)}</span></td>
+              <td>${o.quantity}× ${escapeHtml(o.tier_name)}${metaExtra ? `<br/><span style="font-size:0.72rem;color:#fbbf24;">${metaExtra}</span>` : ''}</td>
+              <td style="font-family:var(--font-mono);">${formatINR(o.amount)}</td>
+              <td>${statusPill}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      const readyCount = activeOrders.filter((o) => {
+        const k = o.order_id
           ? `sceene-${o.order_id.toLowerCase()}`
           : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
-        const isDup = existingUtrs.has(dedupeKey);
-        const statusPill = o.isCancelled
-          ? `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`
-          : isDup
-            ? '<span class="status-pill status-REJECTED">Already Imported</span>'
-            : '<span class="status-pill status-VERIFIED">Ready</span>';
-        const metaExtra = [
-          o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
-          o.booked_by ? `By: ${escapeHtml(o.booked_by)}` : ''
-        ]
-          .filter(Boolean)
-          .join(' • ');
-        return `
-          <tr>
-            <td><strong>${escapeHtml(o.name)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.email || o.phone)}</span></td>
-            <td>${o.quantity}× ${escapeHtml(o.tier_name)}${metaExtra ? `<br/><span style="font-size:0.72rem;color:#fbbf24;">${metaExtra}</span>` : ''}</td>
-            <td style="font-family:var(--font-mono);">${formatINR(o.amount)}</td>
-            <td>${statusPill}</td>
-          </tr>
-        `;
-      })
-      .join('');
+        return !existingUtrs.has(k);
+      }).length;
 
-    const readyCount = activeOrders.filter((o) => {
-      const k = o.order_id
-        ? `sceene-${o.order_id.toLowerCase()}`
-        : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
-      return !existingUtrs.has(k);
-    }).length;
+      outEl.innerHTML = `
+        <div style="font-weight:700;font-size:0.86rem;margin-bottom:8px;color:#6ee7b7;">Parsed ${orders.length} row(s) (${readyCount} new ready to issue):</div>
+        <div class="table-wrap" style="max-height:240px;overflow:auto;">
+          <table class="data-table">
+            <thead><tr><th>Buyer</th><th>Pass</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div style="margin-top:12px;">
+          <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${activeOrders.length === 0 ? 'disabled' : ''}>
+            ✓ Issue Verified TEDx E-Tickets &amp; Send Emails
+          </button>
+        </div>
+      `;
+    } catch (err) {
+      if (outEl) {
+        outEl.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.84rem;">Preview error: ${escapeHtml(err.message || String(err))}</div>`;
+      }
+    }
+  }
 
-    outEl.innerHTML = `
-      <div style="font-weight:700;font-size:0.86rem;margin-bottom:8px;color:#6ee7b7;">Parsed ${orders.length} row(s) (${readyCount} new ready to issue):</div>
-      <div class="table-wrap" style="max-height:240px;overflow:auto;">
-        <table class="data-table">
-          <thead><tr><th>Buyer</th><th>Pass</th><th>Amount</th><th>Status</th></tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-      <div style="margin-top:12px;">
-        <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${activeOrders.length === 0 ? 'disabled' : ''}>
-          ✓ Issue Verified TEDx E-Tickets &amp; Send Emails
-        </button>
-      </div>
-    `;
+  async function importSceeneOrdersDirectClient(orders) {
+    let created = 0;
+    let duplicates = 0;
+    let emailsSent = 0;
+    const errors = [];
+    const existingUtrs = new Set((dashboardData?.bookings || []).map((b) => String(b.utr_number || '').toLowerCase()));
+    const now = new Date().toISOString();
+
+    for (const o of orders) {
+      const dedupeKey = o.order_id
+        ? `SCEENE-${o.order_id}`
+        : `SCEENE-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(o.amount || 0)}`;
+      if (existingUtrs.has(dedupeKey.toLowerCase())) {
+        duplicates++;
+        continue;
+      }
+
+      const bookingRef = `TEDX-SC-${SB.generateCode(6)}`;
+      const qty = Math.max(1, Math.min(5, Number(o.quantity) || 1));
+      const totalAmount = Number(o.amount || 0);
+      const unitPrice = qty > 0 ? Math.round((totalAmount / qty) * 100) / 100 : totalAmount;
+      const tierName = o.tier_name || 'Early Bird Pass';
+      const lowerTier = tierName.toLowerCase();
+      const tierId = lowerTier.includes('early') ? 'early-bird' : lowerTier.includes('standard') ? 'standard' : 'early-bird';
+
+      const { data: bkRow, error: bkErr } = await SB.client
+        .from('bookings')
+        .insert({
+          user_id: currentUser.id,
+          user_email: o.email || currentUser.email,
+          booking_ref: bookingRef,
+          primary_name: o.name || 'Sceene Attendee',
+          primary_email: o.email || currentUser.email,
+          primary_phone: o.phone || 'Not provided',
+          tier_id: tierId,
+          tier_name: tierName,
+          unit_price: unitPrice,
+          quantity: qty,
+          total_amount: totalAmount,
+          payment_method: 'SCEENE',
+          payment_provider: 'SCEENE',
+          utr_number: dedupeKey,
+          payment_date: (o.registered_at || now).slice(0, 16),
+          payment_note: `Imported via Sceene CSV${o.coupon ? ` • Coupon ${o.coupon}` : ''}`,
+          screenshot_path: '',
+          status: 'VERIFIED',
+          verified_by: currentUser.email,
+          verified_at: now
+        })
+        .select()
+        .single();
+
+      if (bkErr) {
+        errors.push(`${o.email || o.name}: ${bkErr.message}`);
+        continue;
+      }
+
+      const ticketRows = [];
+      for (let i = 0; i < qty; i++) {
+        const ticketId = `TEDXCSA-26-${SB.generateCode(6)}`;
+        ticketRows.push({
+          user_id: currentUser.id,
+          ticket_id: ticketId,
+          booking_id: bkRow.id,
+          booking_ref: bookingRef,
+          barcode_payload: ticketId.replace(/-/g, ''),
+          signature: SB.generateCode(12),
+          tier_id: tierId,
+          tier_name: tierName,
+          seat_zone: 'CS Hall Main Arena',
+          full_name: o.name || `Attendee ${i + 1}`,
+          email: o.email || currentUser.email,
+          phone: o.phone || 'Not provided',
+          dob: '2008-01-01',
+          age: 18,
+          gender: null,
+          category: 'General Guest / Professional',
+          institution: 'Sceene Registration',
+          campus: null,
+          grade_or_role: null,
+          roll_or_id: null,
+          city: 'Coimbatore',
+          dietary: 'Veg',
+          tshirt_size: null,
+          emergency_name: o.name || 'Sceene Attendee',
+          emergency_phone: o.phone || 'Not provided',
+          referral_source: 'Sceene',
+          status: 'VERIFIED',
+          checked_in: false
+        });
+      }
+
+      const { error: tkErr } = await SB.client.from('tickets').insert(ticketRows);
+      if (tkErr) {
+        errors.push(`${o.email || o.name} tickets: ${tkErr.message}`);
+        continue;
+      }
+
+      await SB.client.from('audit_logs').insert({
+        actor_id: currentUser.id,
+        action: 'SCEENE_ORDER_ISSUED',
+        actor: currentUser.email,
+        target_id: bookingRef,
+        details: { utr: dedupeKey, email: o.email, quantity: qty, totalAmount }
+      });
+
+      existingUtrs.add(dedupeKey.toLowerCase());
+      created++;
+      const mailRes = await sendTicketEmail({ bookingId: bkRow.id, silent: true, skipReload: true });
+      emailsSent += Number(mailRes?.sent || 0);
+    }
+    return { ok: errors.length === 0 || created > 0, created, duplicates, emailsSent, errors };
   }
 
   async function confirmSceeneImport() {
-    if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) return;
+    const outEl = document.getElementById('sceene-import-results');
+    if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) {
+      previewSceeneImport();
+      if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) return;
+    }
     const btn = document.getElementById('sceene-import-confirm-btn');
     if (btn) {
       btn.disabled = true;
@@ -938,26 +1062,56 @@ window.AdminApp = (() => {
       const session = await SB.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Admin session expired — please refresh.');
-      const res = await fetch('/api/admin/import-sceene-orders', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ orders: parsedSceeneOrders })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.ok === false) {
-        throw new Error(data.error || 'Sceene import failed.');
+
+      let data = null;
+      let usedFallback = false;
+      try {
+        const res = await fetch('/api/admin/import-sceene-orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ orders: parsedSceeneOrders, fallbackUid: currentUser?.id })
+        });
+        data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+      } catch (workerErr) {
+        usedFallback = true;
+        data = await importSceeneOrdersDirectClient(parsedSceeneOrders);
+        if (!data.created && !data.duplicates && data.errors?.length) {
+          throw new Error(data.errors.join(' | ') || workerErr.message);
+        }
       }
-      toast(
-        `Issued ${data.created || 0} TEDx booking(s) (${data.duplicates || 0} skipped duplicate, ${data.emailsSent || 0} email(s) sent).`,
-        'success'
-      );
-      closeModal();
+
+      const rowErrors = (data.results || [])
+        .filter((r) => r && r.ok === false)
+        .map((r) => r.error || 'Failed row')
+        .concat(data.errors || []);
+
+      if (data.created === 0 && data.duplicates === 0 && rowErrors.length > 0) {
+        throw new Error(rowErrors[0]);
+      }
+
+      const summaryMsg = `Issued ${data.created || 0} verified TEDx booking(s) (${data.duplicates || 0} skipped duplicate, ${data.emailsSent || 0} email(s) sent${usedFallback ? ' via Admin RLS' : ''}).`;
+      toast(summaryMsg, 'success');
+      if (rowErrors.length > 0 && outEl) {
+        outEl.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:var(--amber-bg);border:1px solid rgba(245,158,11,0.4);color:#fde68a;font-size:0.84rem;">${escapeHtml(summaryMsg)}<br/>Warnings: ${escapeHtml(rowErrors.join('; '))}</div>`;
+      } else {
+        closeModal();
+      }
       await loadDashboard();
     } catch (err) {
       toast(err.message || 'Import failed.');
+      if (outEl) {
+        const errBox = document.createElement('div');
+        errBox.style.cssText =
+          'margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;font-size:0.84rem;';
+        errBox.textContent = `Import error: ${err.message || 'Unknown error'}`;
+        outEl.appendChild(errBox);
+      }
       if (btn) {
         btn.disabled = false;
         btn.textContent = '✓ Issue Verified TEDx E-Tickets & Send Emails';
@@ -1046,24 +1200,126 @@ window.AdminApp = (() => {
       const token = session?.access_token;
       if (!token) throw new Error('Admin session expired — please refresh.');
 
-      const res = await fetch('/api/admin/generate-bulk-tickets', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          groupName,
-          count,
-          attendees: parsedNames,
-          tierName,
-          unitPrice,
-          sendEmails
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.ok === false) {
-        throw new Error(data.error || 'Could not generate bulk hostel passes.');
+      let data = null;
+      try {
+        const res = await fetch('/api/admin/generate-bulk-tickets', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            groupName,
+            count,
+            attendees: parsedNames,
+            tierName,
+            unitPrice,
+            sendEmails,
+            fallbackUid: currentUser?.id
+          })
+        });
+        data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || 'Worker bulk generator error.');
+        }
+      } catch (_workerErr) {
+        // Direct Supabase Admin RLS fallback
+        const now = new Date().toISOString();
+        const tierId = tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
+        const list = [];
+        for (let i = 0; i < count; i++) {
+          const item = parsedNames[i] || {};
+          const num = String(i + 1).padStart(2, '0');
+          list.push({
+            fullName: item.name || `${groupName} #${num}`,
+            email: item.email || currentUser.email,
+            phone: item.phone || '+91 96119 82418',
+            campus: groupName
+          });
+        }
+        const generated = [];
+        let emailsSent = 0;
+        for (let offset = 0; offset < list.length; offset += 5) {
+          const chunk = list.slice(offset, offset + 5);
+          const bookingRef = `TEDX-HS-${SB.generateCode(6)}`;
+          const utrNumber = `HOSTEL-${SB.generateCode(8)}`;
+          const { data: bkRow, error: bkErr } = await SB.client
+            .from('bookings')
+            .insert({
+              user_id: currentUser.id,
+              user_email: currentUser.email,
+              booking_ref: bookingRef,
+              primary_name: `${groupName} (${offset + 1}-${offset + chunk.length})`,
+              primary_email: currentUser.email,
+              primary_phone: '+91 96119 82418',
+              tier_id: tierId,
+              tier_name: tierName,
+              unit_price: unitPrice,
+              quantity: chunk.length,
+              total_amount: Math.round(unitPrice * chunk.length),
+              payment_method: 'HOSTEL_BULK',
+              payment_provider: 'HOSTEL_BULK',
+              utr_number: utrNumber,
+              payment_date: now.slice(0, 16),
+              payment_note: `Bulk Hostel Pass Batch: ${groupName}`,
+              screenshot_path: '',
+              status: 'VERIFIED',
+              verified_by: currentUser.email,
+              verified_at: now
+            })
+            .select()
+            .single();
+          if (bkErr) throw new Error(bkErr.message);
+
+          const ticketRows = chunk.map((att) => {
+            const ticketId = `TEDXCSA-26-${SB.generateCode(6)}`;
+            return {
+              user_id: currentUser.id,
+              ticket_id: ticketId,
+              booking_id: bkRow.id,
+              booking_ref: bookingRef,
+              barcode_payload: ticketId.replace(/-/g, ''),
+              signature: SB.generateCode(12),
+              tier_id: tierId,
+              tier_name: tierName,
+              seat_zone: 'CS Hall Main Arena',
+              full_name: att.fullName,
+              email: att.email,
+              phone: att.phone,
+              dob: '2008-01-01',
+              age: 18,
+              gender: null,
+              category: 'CS Academy Student',
+              institution: groupName,
+              campus: att.campus,
+              grade_or_role: 'Hostel Pass',
+              roll_or_id: null,
+              city: 'Coimbatore',
+              dietary: 'Veg',
+              tshirt_size: null,
+              emergency_name: groupName,
+              emergency_phone: '+91 96119 82418',
+              referral_source: 'Hostel Bulk',
+              status: 'VERIFIED',
+              checked_in: false
+            };
+          });
+          const { data: tkInserted, error: tkErr } = await SB.client.from('tickets').insert(ticketRows).select();
+          if (tkErr) throw new Error(tkErr.message);
+          for (const r of tkInserted || []) {
+            const qrPayload = `TEDXCSA|${r.ticket_id}|${r.signature}`;
+            generated.push({
+              ...r,
+              qr_payload: qrPayload,
+              qr_png_url: `/api/qr.png?text=${encodeURIComponent(qrPayload)}`
+            });
+          }
+          if (sendEmails) {
+            const m = await sendTicketEmail({ bookingId: bkRow.id, silent: true, skipReload: true });
+            emailsSent += Number(m?.sent || 0);
+          }
+        }
+        data = { ok: true, tickets: generated, emailsSent };
       }
 
       lastGeneratedHostelTickets = Array.isArray(data.tickets) ? data.tickets : [];
@@ -1187,7 +1443,7 @@ window.AdminApp = (() => {
   function printAllHostelTickets() {
     const q = (document.getElementById('db-search')?.value || '').trim().toLowerCase();
     const statusFilter = document.getElementById('db-filter-status')?.value || 'ALL';
-    const verified = allTickets.filter((t) => {
+    const verified = (dashboardData?.tickets || []).filter((t) => {
       if (t.status !== 'VERIFIED') return false;
       if (statusFilter === 'CHECKED_IN' && !t.checked_in) return false;
       if (q) {
