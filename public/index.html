@@ -538,9 +538,9 @@
 
             <div id="attendees-container"></div>
 
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px;flex-wrap:wrap;">
+            <div class="step-actions">
               <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(1)">← Back to Passes</button>
-              <button type="button" class="btn btn-primary" onclick="window.BookingApp.nextToStep3()">
+              <button type="button" class="btn btn-primary step-actions-primary" onclick="window.BookingApp.nextToStep3()">
                 Proceed to Payment &amp; QR →
               </button>
             </div>
@@ -551,14 +551,14 @@
             <div class="payment-grid">
               <!-- Bank & QR Column -->
               <div class="bank-card">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                <div class="pay-step-header">
                   <div>
                     <span class="tier-badge" style="margin:0 0 6px;">STEP A • PAY EXACT AMOUNT</span>
                     <div id="pay-paise-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.38);color:#6ee7b7;font-size:0.74rem;font-weight:800;">
                       ● Unique Auto-Match Code Active
                     </div>
                   </div>
-                  <div style="text-align:right;">
+                  <div class="pay-amount-col">
                     <span style="font-size:1.65rem;font-weight:900;color:var(--ted-red);font-family:var(--font-mono);" id="pay-amount-display">₹0</span>
                     <div style="font-size:0.72rem;color:var(--text-muted);" id="pay-paise-sub">Includes unique paise for UTR-free verification</div>
                   </div>
@@ -681,12 +681,12 @@
                   <strong>Payment Cancelled (15:00 Expired):</strong> Your reserved QR code expired. Generate a fresh QR code or cancel to return to passes.
                 </div>
 
-                <div style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div class="step3-actions">
+                  <div class="step3-actions-secondary">
                     <button type="button" class="btn btn-secondary" onclick="window.BookingApp.goStep(2)">← Back</button>
                     <button type="button" class="btn btn-danger" onclick="window.BookingApp.cancelPayment()">✕ Cancel Payment</button>
                   </div>
-                  <button type="button" class="btn btn-primary" id="submit-booking-btn" onclick="window.BookingApp.submitBooking()">
+                  <button type="button" class="btn btn-primary step-actions-primary" id="submit-booking-btn" onclick="window.BookingApp.submitBooking()">
                     Confirm Payment &amp; Submit Registration →
                   </button>
                 </div>

@@ -968,6 +968,18 @@ window.BookingApp = (() => {
 
     if (step === 2) renderAttendeeForms();
     if (step === 3) renderPaymentStep();
+    scrollToBookingPanel();
+  }
+
+  function scrollToBookingPanel() {
+    requestAnimationFrame(() => {
+      const shell = document.getElementById('booking-shell');
+      if (!shell) return;
+      const nav = document.querySelector('.navbar');
+      const offset = (nav ? nav.getBoundingClientRect().height : 72) + 12;
+      const top = Math.max(0, window.scrollY + shell.getBoundingClientRect().top - offset);
+      window.scrollTo({ top, behavior: 'smooth' });
+    });
   }
 
   function nextToStep2() {
@@ -1599,6 +1611,7 @@ window.BookingApp = (() => {
           status: t.status
         }))
       });
+      scrollToBookingPanel();
 
       toast('Booking submitted! Verification may take up to 1 day (24 hours).', 'success');
       releasePaiseHold(false);
