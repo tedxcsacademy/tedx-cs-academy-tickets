@@ -871,14 +871,45 @@ body.intro-ready .hero-stagger.d2 {
 
 .pay-step-header {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 10px;
-  flex-wrap: wrap;
+}
+
+.pay-badge-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .pay-amount-col {
-  text-align: right;
+  width: 100%;
+  max-width: 380px;
+  margin: 2px auto 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.pay-amount-hero {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.08;
+  color: var(--ted-red);
+  font-family: var(--font-mono);
+  letter-spacing: -0.02em;
+}
+
+.pay-amount-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 .active-hold-strip {
@@ -941,7 +972,9 @@ body.intro-ready .hero-stagger.d2 {
 }
 
 .pay-timer-card {
-  margin: 14px 0 4px;
+  width: 100%;
+  max-width: 380px;
+  margin: 14px auto 4px;
   padding: 13px 16px;
   border-radius: 16px;
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.11), rgba(15, 23, 42, 0.7));
@@ -1058,32 +1091,43 @@ body.intro-ready .hero-stagger.d2 {
 .pay-qr-stack .qr-frame {
   margin: 0;
   width: 100%;
-  max-width: 340px;
+  max-width: 380px;
 }
 
 .pay-exact-card {
   width: 100%;
-  max-width: 340px;
-  padding: 14px 16px;
+  max-width: 380px;
+  padding: 15px 16px;
   border-radius: 16px;
   background: rgba(16, 185, 129, 0.09);
   border: 1px solid rgba(16, 185, 129, 0.36);
+  text-align: center;
 }
 
 .pay-exact-top {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
   gap: 10px;
-  flex-wrap: wrap;
+}
+
+.pay-exact-top .btn {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
 }
 
 .pay-gpay-btn {
   width: 100%;
-  max-width: 340px;
-  min-height: 48px;
+  max-width: 380px;
+  min-height: 50px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
   text-align: center;
+  gap: 10px;
   flex-wrap: wrap;
   padding: 11px 16px;
 }
@@ -1091,7 +1135,7 @@ body.intro-ready .hero-stagger.d2 {
 .btn-gpay {
   background: #ffffff;
   color: #1f1f1f;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
   font-weight: 800;
 }
@@ -1102,12 +1146,40 @@ body.intro-ready .hero-stagger.d2 {
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
 }
 
+.gpay-btn-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.gpay-logo-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px 2px 5px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid rgba(60, 64, 67, 0.14);
+}
+
 .gpay-mark {
   flex-shrink: 0;
+  display: block;
+}
+
+.gpay-wordmark {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #3c4043;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .gpay-label {
   font-weight: 800;
+  color: #1f1f1f;
   letter-spacing: -0.01em;
 }
 
@@ -1115,11 +1187,21 @@ body.intro-ready .hero-stagger.d2 {
   font-family: var(--font-mono);
   font-size: 0.84rem;
   font-weight: 800;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #1a73e8;
-  border: 1px solid rgba(26, 115, 232, 0.22);
+  background: #e8f0fe;
+  color: #1967d2;
+  border: 1px solid rgba(25, 103, 210, 0.24);
+}
+
+.bank-details-list {
+  width: 100%;
+  max-width: 380px;
+  margin: 16px auto 0;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-subtle);
 }
 
 .step-tab {
@@ -2014,20 +2096,22 @@ table.data-table tr:hover td {
     justify-content: center;
   }
   .bank-row {
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px 10px;
+    justify-content: center;
+    text-align: center;
+    gap: 5px;
   }
   .bank-val {
     font-size: 0.82rem;
-    word-break: break-all;
-    text-align: right;
-    justify-content: flex-end;
+    word-break: break-word;
+    text-align: center;
+    justify-content: center;
+    flex-wrap: wrap;
   }
   .qr-frame {
     width: 100%;
-    max-width: 340px;
+    max-width: 380px;
     padding: 16px;
   }
   .qr-frame img {

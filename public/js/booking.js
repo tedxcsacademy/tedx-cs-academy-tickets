@@ -1367,24 +1367,21 @@ window.BookingApp = (() => {
     if (deepLink) {
       const lblEl = document.getElementById('gpay-btn-label');
       const amtPill = document.getElementById('gpay-btn-amount');
-      const gpayMark = deepLink.querySelector('.gpay-mark');
-      const arrowEl = deepLink.lastElementChild;
+      const gpayLockup = deepLink.querySelector('.gpay-logo-lockup');
       deepLink.style.pointerEvents = paymentSessionExpired ? 'none' : 'auto';
       deepLink.style.opacity = paymentSessionExpired ? '0.45' : '1';
       if (paymentSessionExpired) {
         deepLink.setAttribute('aria-disabled', 'true');
         if (lblEl) lblEl.textContent = 'QR Expired — Click Generate New QR';
         if (amtPill) amtPill.style.display = 'none';
-        if (gpayMark) gpayMark.style.display = 'none';
-        if (arrowEl && arrowEl !== lblEl && arrowEl !== amtPill) arrowEl.style.display = 'none';
+        if (gpayLockup) gpayLockup.style.display = 'none';
       } else {
         deepLink.removeAttribute('aria-disabled');
         if (lblEl && lblEl.textContent.startsWith('QR Expired')) {
-          lblEl.textContent = 'Open with Google Pay';
+          lblEl.textContent = 'Open with';
         }
         if (amtPill) amtPill.style.display = '';
-        if (gpayMark) gpayMark.style.display = '';
-        if (arrowEl && arrowEl !== lblEl && arrowEl !== amtPill) arrowEl.style.display = '';
+        if (gpayLockup) gpayLockup.style.display = '';
       }
     }
 
@@ -1815,7 +1812,7 @@ window.BookingApp = (() => {
       deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
       const lblEl = document.getElementById('gpay-btn-label');
       const gpayAmtEl = document.getElementById('gpay-btn-amount');
-      if (lblEl) lblEl.textContent = isStaticMode ? 'Open with Google Pay' : 'Pay with Google Pay';
+      if (lblEl) lblEl.textContent = isStaticMode ? 'Open with' : 'Pay with';
       if (gpayAmtEl) gpayAmtEl.textContent = formatINR(total);
     }
 
