@@ -967,17 +967,22 @@ window.BookingApp = (() => {
     });
 
     if (step === 2) renderAttendeeForms();
-    if (step === 3) renderPaymentStep();
-    scrollToBookingPanel();
+    if (step === 3) {
+      Promise.resolve(renderPaymentStep()).then(() => {
+        if (currentStep === 3) scrollToBookingPanel('#step-panel-3');
+      });
+    }
+    const scrollTarget = step === 3 ? '#step-panel-3' : step === 2 ? '#step-panel-2' : '#booking-shell';
+    scrollToBookingPanel(scrollTarget);
   }
 
-  function scrollToBookingPanel() {
+  function scrollToBookingPanel(selector = '#booking-shell') {
     requestAnimationFrame(() => {
-      const shell = document.getElementById('booking-shell');
-      if (!shell) return;
+      const target = document.querySelector(selector) || document.getElementById('booking-shell');
+      if (!target) return;
       const nav = document.querySelector('.navbar');
-      const offset = (nav ? nav.getBoundingClientRect().height : 72) + 12;
-      const top = Math.max(0, window.scrollY + shell.getBoundingClientRect().top - offset);
+      const offset = (nav ? nav.getBoundingClientRect().height : 72) + 10;
+      const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - offset);
       window.scrollTo({ top, behavior: 'smooth' });
     });
   }
@@ -1611,7 +1616,7 @@ window.BookingApp = (() => {
           status: t.status
         }))
       });
-      scrollToBookingPanel();
+      scrollToBookingPanel('#step-panel-result');
 
       toast('Booking submitted! Verification may take up to 1 day (24 hours).', 'success');
       releasePaiseHold(false);
