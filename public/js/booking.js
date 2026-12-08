@@ -304,10 +304,21 @@ window.BookingApp = (() => {
       if (!error && typeof count === 'number') {
         userBookedCount = count;
       }
-      const bannerLink = document.getElementById('banner-my-tickets-link');
-      if (bannerLink) {
-        bannerLink.textContent = userBookedCount > 0 ? `⬇ Download E-Ticket (${userBookedCount})` : '⬇ Download E-Ticket';
-        bannerLink.className = userBookedCount > 0 ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      const callout = document.getElementById('my-tickets-callout');
+      const calloutBtn = document.getElementById('callout-my-tickets-link');
+      const calloutText = document.getElementById('callout-my-tickets-text');
+      if (callout) {
+        if (userBookedCount > 0) {
+          callout.style.display = 'flex';
+          if (calloutText) {
+            calloutText.textContent = `You have ${userBookedCount} pass${userBookedCount === 1 ? '' : 'es'} linked to this Google account.`;
+          }
+          if (calloutBtn) {
+            calloutBtn.textContent = `⬇ Download / View My E-Tickets (${userBookedCount})`;
+          }
+        } else {
+          callout.style.display = 'none';
+        }
       }
     } catch {
       userBookedCount = 0;
@@ -406,6 +417,8 @@ window.BookingApp = (() => {
       userBookedCount = 0;
       releasePaiseHold(false);
       setPaymentExpiredUi(false);
+      const callout = document.getElementById('my-tickets-callout');
+      if (callout) callout.style.display = 'none';
       gate.style.display = 'block';
       flow.style.display = 'none';
       document.getElementById('gate-brand-lockup').innerHTML = renderLockup(config?.event || {});
@@ -442,17 +455,14 @@ window.BookingApp = (() => {
 
     banner.style.display = 'flex';
     banner.innerHTML = `
-      <div style="display:flex;align-items:center;gap:10px;">
-        ${avatar ? `<img src="${escapeHtml(avatar)}" alt="" style="width:32px;height:32px;border-radius:50%;" referrerpolicy="no-referrer" />` : ''}
-        <div>
-          <div style="font-size:0.86rem;font-weight:800;color:#fff;">Signed in with Google: ${escapeHtml(displayName)}</div>
-          <div style="font-size:0.76rem;color:#34d399;">${escapeHtml(user.email)} • ${isAdmin ? 'Admin Account' : 'Verified account'}</div>
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        ${avatar ? `<img src="${escapeHtml(avatar)}" alt="" style="width:30px;height:30px;border-radius:50%;flex-shrink:0;" referrerpolicy="no-referrer" />` : ''}
+        <div style="min-width:0;">
+          <div style="font-size:0.84rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(displayName)}</div>
+          <div style="font-size:0.74rem;color:#34d399;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(user.email)} • ${isAdmin ? 'Admin' : 'Verified'}</div>
         </div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a id="banner-my-tickets-link" href="/ticket" class="btn btn-secondary btn-sm">⬇ Download E-Ticket</a>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.TEDxSupabase.signOut()">Switch Account</button>
-      </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;flex-shrink:0;" onclick="window.TEDxSupabase.signOut()">Switch Account</button>
       ${adminToolsHtml}
     `;
 

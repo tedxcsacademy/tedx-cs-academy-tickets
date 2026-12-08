@@ -1586,11 +1586,20 @@ table.data-table tr:hover td {
   .nav-links {
     width: 100%;
     justify-content: flex-start;
-    gap: 4px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-links::-webkit-scrollbar {
+    display: none;
   }
   .nav-link {
-    padding: 5px 9px;
+    padding: 5px 10px;
     font-size: 0.78rem;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .stepper-bar {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1944,6 +1953,11 @@ table.data-table tr:hover td {
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
   font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+.nav-user-chip * {
+  white-space: nowrap;
 }
 
 .nav-user-avatar {
@@ -1951,10 +1965,11 @@ table.data-table tr:hover td {
   height: 24px;
   border-radius: 50%;
   object-fit: cover;
+  flex-shrink: 0;
 }
 
 .nav-user-email {
-  max-width: 170px;
+  max-width: 155px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1966,13 +1981,26 @@ table.data-table tr:hover td {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 12px 18px;
-  margin-bottom: 18px;
+  padding: 10px 16px;
+  margin-bottom: 16px;
   border-radius: 14px;
   background: rgba(16, 185, 129, 0.08);
   border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.my-tickets-callout {
+  margin-top: 18px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(235, 0, 40, 0.08), rgba(20, 20, 27, 0.96) 55%);
+  border: 1px solid rgba(235, 0, 40, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 /* Q&A / FAQ Accordion */
