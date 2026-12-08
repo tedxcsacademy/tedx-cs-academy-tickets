@@ -1258,12 +1258,15 @@ window.BookingApp = (() => {
       outBox.style.display = 'none';
     }
 
+    const switchWrap = document.getElementById('qr-mode-switch');
     const customBtn = document.getElementById('btn-qr-custom');
     if (bank.customQrUrl) {
-      customBtn.style.display = 'inline-flex';
+      if (switchWrap) switchWrap.style.display = 'inline-flex';
+      if (customBtn) customBtn.style.display = 'inline-flex';
       qrMode = 'custom';
     } else {
-      customBtn.style.display = 'none';
+      if (switchWrap) switchWrap.style.display = 'none';
+      if (customBtn) customBtn.style.display = 'none';
       qrMode = 'static';
     }
     await updateQrDisplay(payable);
@@ -1291,10 +1294,14 @@ window.BookingApp = (() => {
     const deepLinkEl = document.getElementById('upi-deep-link');
     const upiId = bank.upiId || 'kratheesh2021-1@okaxis';
 
-    btnCustom.classList.toggle('btn-primary', qrMode === 'custom');
-    btnCustom.classList.toggle('btn-secondary', qrMode !== 'custom');
-    btnDyn.classList.toggle('btn-primary', qrMode === 'dynamic');
-    btnDyn.classList.toggle('btn-secondary', qrMode !== 'dynamic');
+    if (btnCustom) {
+      btnCustom.classList.toggle('btn-primary', qrMode === 'custom');
+      btnCustom.classList.toggle('btn-secondary', qrMode !== 'custom');
+    }
+    if (btnDyn) {
+      btnDyn.classList.toggle('btn-primary', qrMode === 'dynamic');
+      btnDyn.classList.toggle('btn-secondary', qrMode !== 'dynamic');
+    }
     if (btnStatic) {
       btnStatic.classList.toggle('btn-primary', qrMode === 'static');
       btnStatic.classList.toggle('btn-secondary', qrMode !== 'static');
