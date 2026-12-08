@@ -11,7 +11,7 @@ const DEFAULT_CONFIG = {
     themeSubtitle: 'The questions that change everything',
     dateDisplay: 'Friday, December 18, 2026',
     dateISO: '2026-12-18',
-    timeDisplay: '09:00 AM – 01:30 PM IST',
+    timeDisplay: '08:30 AM – 01:30 PM IST',
     gatesOpen: '08:15 AM IST',
     venueName: 'CS Hall, CS Academy Coimbatore',
     venueAddress: 'Kovaipudur, Coimbatore, Tamil Nadu 641042',
@@ -31,7 +31,7 @@ const DEFAULT_CONFIG = {
     upiId: 'kratheesh2021-1@okaxis',
     customQrPath: '',
     instructions:
-      'Scan the UPI QR code or tap Pay via UPI App to transfer the exact amount shown (including the unique paise). Those unique paise identify your booking automatically — UTR entry is optional.'
+      'Scan the UPI QR code or tap Pay via Google Pay to transfer the exact amount shown (including the unique paise). Those unique paise identify your booking automatically — UTR entry is optional.'
   },
   tiers: [
     {
@@ -339,7 +339,7 @@ function buildCorporateTicketEmailPayload(ticket, booking, eventCfg = {}, baseOr
   const contactEmail = ev.contactEmail || 'tedxcsacademy@gmail.com';
   const themeTitle = ev.themeTitle || 'What If?';
   const dateDisplay = ev.dateDisplay || 'Friday, December 18, 2026';
-  const timeDisplay = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
+  const timeDisplay = ev.timeDisplay || '08:30 AM – 01:30 PM IST';
   const gatesOpen = ev.gatesOpen || '08:15 AM IST';
   const venueName = ev.venueName || 'CS Hall, CS Academy Coimbatore';
   const venueAddr = ev.venueAddress || 'Kovaipudur, Coimbatore, Tamil Nadu 641042';

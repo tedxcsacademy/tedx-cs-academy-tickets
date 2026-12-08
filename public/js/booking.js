@@ -325,7 +325,7 @@ window.BookingApp = (() => {
     document.getElementById('hero-theme-subtitle').textContent =
       ev.themeSubtitle || 'The questions that change everything';
     document.getElementById('hero-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
-    document.getElementById('hero-time').textContent = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
+    document.getElementById('hero-time').textContent = ev.timeDisplay || '08:30 AM – 01:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
     const emailStr = ev.contactEmail || 'tedxcsacademy@gmail.com';
@@ -365,7 +365,7 @@ window.BookingApp = (() => {
     const venueDateEl = document.getElementById('venue-card-date');
     if (venueDateEl) venueDateEl.textContent = ev.dateDisplay || 'Friday, December 18, 2026';
     const venueTimeEl = document.getElementById('venue-card-time');
-    if (venueTimeEl) venueTimeEl.textContent = ev.timeDisplay || '09:00 AM – 01:30 PM IST';
+    if (venueTimeEl) venueTimeEl.textContent = ev.timeDisplay || '08:30 AM – 01:30 PM IST';
     const venueGatesEl = document.getElementById('venue-card-gates');
     if (venueGatesEl) venueGatesEl.textContent = ev.gatesOpen || '08:15 AM IST';
 
@@ -1280,10 +1280,19 @@ window.BookingApp = (() => {
       tn: `TEDx CSA Youth ${quantity}x`,
       am: Number(total).toFixed(2)
     });
+    const buildGooglePayHref = (rawUpiUri) => {
+      const qs = String(rawUpiUri || '').split('?')[1] || upiParams.toString();
+      const tezUri = `tez://upi/pay?${qs}`;
+      if (/Android/i.test(navigator.userAgent || '')) {
+        return `intent://pay?${qs}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;S.browser_fallback_url=${encodeURIComponent(tezUri)};end`;
+      }
+      return tezUri;
+    };
+
     const fallbackUpiUri = `upi://pay?${upiParams.toString()}`;
     if (deepLinkEl) {
-      deepLinkEl.href = fallbackUpiUri;
-      deepLinkEl.textContent = `Pay ${formatINR(total)} via UPI App →`;
+      deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
+      deepLinkEl.textContent = `Pay ${formatINR(total)} via Google Pay →`;
     }
 
     if (qrMode === 'custom' && bank.customQrUrl) {
@@ -1299,7 +1308,7 @@ window.BookingApp = (() => {
       );
       const data = await res.json();
       img.src = data.dataUrl;
-      if (deepLinkEl && data.upiUri) deepLinkEl.href = data.upiUri;
+      if (deepLinkEl && data.upiUri) deepLinkEl.href = buildGooglePayHref(data.upiUri);
       caption.textContent = `Scan & Pay Exact ${formatINR(total)} • ${upiId}`;
     } catch {
       caption.textContent = `Pay ${formatINR(total)} to ${upiId}`;
