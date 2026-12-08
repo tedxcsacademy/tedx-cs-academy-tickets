@@ -214,7 +214,7 @@
       <nav class="nav-links">
         <a href="#speakers" class="nav-link">Speakers</a>
         <a href="#passes" class="nav-link">Passes</a>
-        <a href="https://sceene.in/tedx-cs-academy-tickets" class="nav-link">Book Tickets</a>
+        <a href="https://sceene.in/tedx-cs-academy-tickets" class="nav-link" id="nav-book-link">Book Tickets</a>
         <a href="#faq" class="nav-link">Q&amp;A</a>
         <a href="#team" class="nav-link">Team</a>
         <a href="#venue" class="nav-link">Venue</a>
@@ -264,11 +264,18 @@
           </a>
         </div>
 
-        <div class="hero-actions">
-          <a href="https://sceene.in/tedx-cs-academy-tickets" class="btn btn-primary">
+        <div class="hero-actions" id="hero-actions-register">
+          <a href="https://sceene.in/tedx-cs-academy-tickets" class="btn btn-primary" id="hero-register-btn">
             Register for Event
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </a>
+          <button type="button" class="btn btn-secondary" id="hero-already-reg-btn" onclick="window.BookingApp.markSceeneRegistered(true)">
+            Already Registered on Sceene ✓
+          </button>
+        </div>
+        <div id="hero-registered-state" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;">
+          <span class="status-pill status-VERIFIED" style="font-size:0.86rem;padding:8px 16px;">✓ Registered via Sceene</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.BookingApp.markSceeneRegistered(false)">Book Another Pass →</button>
         </div>
       </div>
 
@@ -437,6 +444,9 @@
           <a href="https://sceene.in/tedx-cs-academy-tickets" class="btn btn-primary" style="min-width:250px;justify-content:center;">
             Register for Event →
           </a>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.BookingApp.markSceeneRegistered(true)">
+            I've Already Registered on Sceene ✓
+          </button>
         </div>
         <p style="margin:14px 0 0;font-size:0.76rem;color:var(--text-muted);">
           Redirects directly to <strong>sceene.in/tedx-cs-academy-tickets</strong>. Your QR ticket will be sent straight by Sceene.
