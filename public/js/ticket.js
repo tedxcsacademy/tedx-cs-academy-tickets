@@ -528,7 +528,10 @@ window.TicketApp = (() => {
 
     ctx.fillStyle = '#555555';
     ctx.font = '700 16px "JetBrains Mono", monospace';
-    ctx.fillText(`SIG: ${t.signature}`, 640, 910);
+    ctx.fillText(`SIG: ${t.signature}`, 640, 906);
+    ctx.fillStyle = '#777777';
+    ctx.font = '600 14px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillText('© 2026 TEDx CS Academy. All rights reserved.', 640, 932);
 
     const triggerDownload = (href, revokeAfter = false) => {
       const link = document.createElement('a');

@@ -474,7 +474,8 @@ function buildCorporateTicketEmailPayload(ticket, booking, eventCfg = {}, baseOr
                 Phone: <span style="color:#111827;font-weight:600;">${escapeHtmlEmail(phone)}</span>
               </p>
               <p style="margin:10px 0 0;font-size:11px;color:#9CA3AF;">
-                ${escapeHtmlEmail(ev.disclaimer || 'This independent TEDxYouth event is operated under license from TED.')}
+                ${escapeHtmlEmail(ev.disclaimer || 'This independent TEDxYouth event is operated under license from TED.')}<br />
+                &copy; 2026 TEDx CS Academy. All rights reserved.
               </p>
             </td>
           </tr>
@@ -502,7 +503,8 @@ function buildCorporateTicketEmailPayload(ticket, booking, eventCfg = {}, baseOr
     '',
     'Warm regards,',
     'TEDx CS Academy Organising Team',
-    `${contactEmail} | ${phone}`
+    `${contactEmail} | ${phone}`,
+    '© 2026 TEDx CS Academy. All rights reserved.'
   ].join('\n');
 
   return {
