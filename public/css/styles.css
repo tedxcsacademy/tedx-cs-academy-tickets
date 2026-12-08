@@ -638,6 +638,7 @@ body.intro-ready .hero-stagger.d2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   gap: 8px;
   padding: 12px 22px;
   border-radius: 12px;
@@ -915,8 +916,45 @@ body.intro-ready .hero-stagger.d2 {
 .pay-gpay-btn {
   width: 100%;
   max-width: 340px;
-  min-height: 46px;
+  min-height: 48px;
   justify-content: center;
+  text-align: center;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+}
+
+.btn-gpay {
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  font-weight: 800;
+}
+
+.btn-gpay:hover:not(:disabled) {
+  background: #f4f6f9;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+.gpay-mark {
+  flex-shrink: 0;
+}
+
+.gpay-label {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.gpay-amt-pill {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #1a73e8;
+  border: 1px solid rgba(26, 115, 232, 0.22);
 }
 
 .step-tab {

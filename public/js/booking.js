@@ -1512,9 +1512,10 @@ window.BookingApp = (() => {
     const fallbackUpiUri = `upi://pay?${upiQuery}`;
     if (deepLinkEl) {
       deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
-      deepLinkEl.textContent = isStaticMode
-        ? `Open Google Pay (Enter ${formatINR(total)}) →`
-        : `Pay ${formatINR(total)} via Google Pay →`;
+      const lblEl = document.getElementById('gpay-btn-label');
+      const gpayAmtEl = document.getElementById('gpay-btn-amount');
+      if (lblEl) lblEl.textContent = isStaticMode ? 'Open with Google Pay' : 'Pay with Google Pay';
+      if (gpayAmtEl) gpayAmtEl.textContent = formatINR(total);
     }
 
     if (qrMode === 'custom' && bank.customQrUrl) {
