@@ -3,8 +3,11 @@ window.BookingApp = (() => {
   const SB = window.TEDxSupabase;
 
   const MAX_TICKETS_PER_ACCOUNT = 5;
+  const HOLD_DURATION_MS = 15 * 60 * 1000;
   const BOOKING_DRAFT_PREFIX = 'tedx_booking_draft_v1_';
-  const BOOKING_DRAFT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+  const BOOKING_DRAFT_MAX_AGE_MS = HOLD_DURATION_MS;
+  const RECENT_PAISE_PREFIX = 'tedx_recent_paise_v1_';
+  const RECENT_PAISE_TTL_MS = 24 * 60 * 60 * 1000;
   let config = null;
   let currentUser = null;
   let userBookedCount = 0;
@@ -19,6 +22,8 @@ window.BookingApp = (() => {
   let lockedPaiseOffset = null;
   let lockedPayableAmount = null;
   let lockedHoldExpiresAt = null;
+  let draftStartedAt = null;
+  let lastExcludedPaise = null;
   let paiseHoldTimer = null;
   let paymentSessionExpired = false;
   let submitInFlight = false;
@@ -29,6 +34,64 @@ window.BookingApp = (() => {
     return userId ? `${BOOKING_DRAFT_PREFIX}${userId}` : '';
   }
 
+  function getRecentPaiseStorageKey(userId = currentUser?.id) {
+    return userId ? `${RECENT_PAISE_PREFIX}${userId}` : '';
+  }
+
+  function readRecentPaiseList(userId = currentUser?.id) {
+    try {
+      const key = getRecentPaiseStorageKey(userId);
+      if (!key) return [];
+      const raw = localStorage.getItem(key);
+      if (!raw) return [];
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      const cutoff = Date.now() - RECENT_PAISE_TTL_MS;
+      return list.filter(
+        (item) =>
+          item &&
+          Number.isFinite(Number(item.baseTotal)) &&
+          Number(item.paise) >= 1 &&
+          Number(item.paise) <= 99 &&
+          Number(item.at) >= cutoff
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  function getRecentPaiseSet(baseTotal, userId = currentUser?.id) {
+    const base = Math.floor(Number(baseTotal || 0));
+    const set = new Set();
+    for (const item of readRecentPaiseList(userId)) {
+      if (Math.floor(Number(item.baseTotal)) === base) {
+        set.add(Number(item.paise));
+      }
+    }
+    if (lastExcludedPaise && Number(lastExcludedPaise.baseTotal) === base && Number(lastExcludedPaise.paise) >= 1) {
+      set.add(Number(lastExcludedPaise.paise));
+    }
+    return set;
+  }
+
+  function rememberPaiseOffset(baseTotal, paise, userId = currentUser?.id) {
+    const base = Math.floor(Number(baseTotal || 0));
+    const offset = Number(paise || 0);
+    if (base <= 0 || offset < 1 || offset > 99) return;
+    lastExcludedPaise = { baseTotal: base, paise: offset };
+    try {
+      const key = getRecentPaiseStorageKey(userId);
+      if (!key) return;
+      const filtered = readRecentPaiseList(userId).filter(
+        (item) => !(Math.floor(Number(item.baseTotal)) === base && Number(item.paise) === offset)
+      );
+      filtered.push({ baseTotal: base, paise: offset, at: Date.now() });
+      localStorage.setItem(key, JSON.stringify(filtered.slice(-80)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
   function saveBookingDraft() {
     if (restoringDraft || !currentUser?.id) return;
     try {
@@ -37,11 +100,18 @@ window.BookingApp = (() => {
       }
       const key = getDraftStorageKey(currentUser.id);
       if (!key) return;
+      if (!draftStartedAt) draftStartedAt = Date.now();
       const utrEl = document.getElementById('pay-utr');
       const dateEl = document.getElementById('pay-date');
       const noteEl = document.getElementById('pay-note');
+      const hasActiveHold = lockedHoldExpiresAt && Number(lockedHoldExpiresAt) > Date.now();
+      const expiresAt = hasActiveHold
+        ? Number(lockedHoldExpiresAt)
+        : draftStartedAt + BOOKING_DRAFT_MAX_AGE_MS;
       const payload = {
+        startedAt: draftStartedAt,
         savedAt: Date.now(),
+        expiresAt,
         selectedTierId,
         quantity,
         currentStep,
@@ -51,6 +121,7 @@ window.BookingApp = (() => {
         payNote: noteEl ? noteEl.value : '',
         lockedBaseTotal,
         lockedPaiseOffset,
+        lockedPayableAmount,
         lockedHoldExpiresAt
       };
       localStorage.setItem(key, JSON.stringify(payload));
@@ -60,6 +131,7 @@ window.BookingApp = (() => {
   }
 
   function clearBookingDraft(userId = currentUser?.id) {
+    draftStartedAt = null;
     try {
       const key = getDraftStorageKey(userId);
       if (key) localStorage.removeItem(key);
@@ -74,7 +146,16 @@ window.BookingApp = (() => {
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return null;
-      if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > BOOKING_DRAFT_MAX_AGE_MS) {
+      const holdExp = Number(parsed.lockedHoldExpiresAt || 0);
+      const startedAt = Number(parsed.startedAt || parsed.savedAt || 0);
+      const effectiveExpiresAt = Number(
+        parsed.expiresAt ||
+          (holdExp > 0 ? holdExp : startedAt ? startedAt + BOOKING_DRAFT_MAX_AGE_MS : 0)
+      );
+      if (!effectiveExpiresAt || Date.now() >= effectiveExpiresAt) {
+        if (parsed.lockedBaseTotal && parsed.lockedPaiseOffset) {
+          rememberPaiseOffset(parsed.lockedBaseTotal, parsed.lockedPaiseOffset, userId);
+        }
         localStorage.removeItem(key);
         return null;
       }
@@ -98,6 +179,7 @@ window.BookingApp = (() => {
 
     restoringDraft = true;
     try {
+      draftStartedAt = Number(draft.startedAt || draft.savedAt || Date.now());
       if (draft.selectedTierId) {
         const candidate = (config?.tiers || []).find((t) => t.id === draft.selectedTierId);
         if (candidate && getTierWindowState(candidate).open) {
@@ -136,7 +218,20 @@ window.BookingApp = (() => {
       ) {
         lockedBaseTotal = Number(draft.lockedBaseTotal);
         lockedPaiseOffset = Number(draft.lockedPaiseOffset);
+        lockedPayableAmount = draft.lockedPayableAmount
+          ? Number(Number(draft.lockedPayableAmount).toFixed(2))
+          : Number((lockedBaseTotal + lockedPaiseOffset / 100).toFixed(2));
         lockedHoldExpiresAt = Number(draft.lockedHoldExpiresAt);
+        startPaiseHoldTimer();
+        updateActiveHoldBanner();
+      } else {
+        lockedBaseTotal = null;
+        lockedPaiseOffset = null;
+        lockedPayableAmount = null;
+        lockedHoldExpiresAt = null;
+        if (draft.lockedBaseTotal && draft.lockedPaiseOffset) {
+          rememberPaiseOffset(draft.lockedBaseTotal, draft.lockedPaiseOffset, user.id);
+        }
       }
 
       const targetStep = Number(draft.currentStep || 1);
@@ -277,6 +372,17 @@ window.BookingApp = (() => {
           el.addEventListener('change', () => saveBookingDraft());
         }
       }
+
+      const handleWakeup = () => {
+        if (lockedHoldExpiresAt && !paymentSessionExpired) {
+          tickHoldTimer();
+        }
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') handleWakeup();
+      });
+      window.addEventListener('focus', handleWakeup);
+      window.addEventListener('pageshow', handleWakeup);
 
       const session = await SB.getSession();
       applyAuthState(session?.user || null);
@@ -1144,6 +1250,7 @@ window.BookingApp = (() => {
         if (!skipScroll && currentStep === 3) scrollToBookingPanel('#step-panel-3');
       });
     }
+    updateActiveHoldBanner();
     saveBookingDraft();
     if (!skipScroll) {
       const scrollTarget = step === 3 ? '#step-panel-3' : step === 2 ? '#step-panel-2' : '#booking-shell';
@@ -1194,13 +1301,54 @@ window.BookingApp = (() => {
 
   function releasePaiseHold(remote = true) {
     stopPaiseHoldTimer();
+    if (lockedBaseTotal && lockedPaiseOffset) {
+      rememberPaiseOffset(lockedBaseTotal, lockedPaiseOffset);
+    }
     lockedBaseTotal = null;
     lockedPaiseOffset = null;
     lockedPayableAmount = null;
     lockedHoldExpiresAt = null;
+    updateActiveHoldBanner();
     if (remote && currentUser) {
-      Promise.resolve(SB.client.rpc('release_paise_hold')).catch(() => {});
+      return Promise.resolve(SB.client.rpc('release_paise_hold')).catch(() => {});
     }
+    return Promise.resolve();
+  }
+
+  function formatCountdownClock(msRemaining) {
+    const secsLeft = Math.max(0, Math.ceil(msRemaining / 1000));
+    const mm = String(Math.floor(secsLeft / 60)).padStart(2, '0');
+    const ss = String(secsLeft % 60).padStart(2, '0');
+    return { secsLeft, clock: `${mm}:${ss}` };
+  }
+
+  function updateActiveHoldBanner() {
+    const strip = document.getElementById('active-hold-strip');
+    const textEl = document.getElementById('active-hold-text');
+    const clockEl = document.getElementById('active-hold-clock');
+    if (!strip) return;
+
+    const hasActiveHold =
+      Boolean(currentUser) &&
+      currentStep !== 3 &&
+      !paymentSessionExpired &&
+      Boolean(lockedHoldExpiresAt) &&
+      Boolean(lockedPayableAmount) &&
+      Date.now() < Number(lockedHoldExpiresAt);
+
+    if (!hasActiveHold) {
+      strip.style.display = 'none';
+      return;
+    }
+
+    const { clock } = formatCountdownClock(Number(lockedHoldExpiresAt) - Date.now());
+    if (textEl) {
+      textEl.textContent = `Reserved Amount: ₹${Number(lockedPayableAmount).toFixed(2)}`;
+    }
+    if (clockEl) {
+      clockEl.textContent = clock;
+    }
+    strip.style.display = 'flex';
   }
 
   function setPaymentExpiredUi(expired) {
@@ -1217,13 +1365,26 @@ window.BookingApp = (() => {
     if (expBanner) expBanner.style.display = paymentSessionExpired ? 'block' : 'none';
 
     if (deepLink) {
+      const lblEl = document.getElementById('gpay-btn-label');
+      const amtPill = document.getElementById('gpay-btn-amount');
+      const gpayMark = deepLink.querySelector('.gpay-mark');
+      const arrowEl = deepLink.lastElementChild;
       deepLink.style.pointerEvents = paymentSessionExpired ? 'none' : 'auto';
-      deepLink.style.opacity = paymentSessionExpired ? '0.4' : '1';
+      deepLink.style.opacity = paymentSessionExpired ? '0.45' : '1';
       if (paymentSessionExpired) {
         deepLink.setAttribute('aria-disabled', 'true');
-        deepLink.textContent = 'QR Expired — Payment Cancelled';
+        if (lblEl) lblEl.textContent = 'QR Expired — Click Generate New QR';
+        if (amtPill) amtPill.style.display = 'none';
+        if (gpayMark) gpayMark.style.display = 'none';
+        if (arrowEl && arrowEl !== lblEl && arrowEl !== amtPill) arrowEl.style.display = 'none';
       } else {
         deepLink.removeAttribute('aria-disabled');
+        if (lblEl && lblEl.textContent.startsWith('QR Expired')) {
+          lblEl.textContent = 'Open with Google Pay';
+        }
+        if (amtPill) amtPill.style.display = '';
+        if (gpayMark) gpayMark.style.display = '';
+        if (arrowEl && arrowEl !== lblEl && arrowEl !== amtPill) arrowEl.style.display = '';
       }
     }
 
@@ -1246,6 +1407,46 @@ window.BookingApp = (() => {
         paiseBadge.style.color = '#6ee7b7';
       }
     }
+    updateTimerCardDisplay();
+    updateActiveHoldBanner();
+  }
+
+  function updateTimerCardDisplay() {
+    const card = document.getElementById('pay-timer-card');
+    const clockEl = document.getElementById('pay-timer-clock');
+    const barFill = document.getElementById('pay-timer-bar-fill');
+    const titleEl = document.getElementById('pay-timer-title');
+    const subEl = document.getElementById('pay-timer-sub');
+    if (!card) return;
+
+    if (paymentSessionExpired || !lockedHoldExpiresAt || Date.now() >= Number(lockedHoldExpiresAt)) {
+      card.classList.remove('is-warning');
+      card.classList.add('is-expired');
+      if (clockEl) clockEl.textContent = '00:00';
+      if (barFill) barFill.style.width = '0%';
+      if (titleEl) titleEl.textContent = '15:00 Window Expired';
+      if (subEl) subEl.textContent = 'Slot released — click Generate New QR to get a fresh amount.';
+      return;
+    }
+
+    const msLeft = Math.max(0, Number(lockedHoldExpiresAt) - Date.now());
+    const { secsLeft, clock } = formatCountdownClock(msLeft);
+    const totalSecs = Math.round(HOLD_DURATION_MS / 1000);
+    const pct = Math.max(0, Math.min(100, (secsLeft / totalSecs) * 100));
+    const isWarning = secsLeft > 0 && secsLeft <= 180;
+
+    card.classList.remove('is-expired');
+    card.classList.toggle('is-warning', isWarning);
+    if (clockEl) clockEl.textContent = clock;
+    if (barFill) barFill.style.width = `${pct.toFixed(1)}%`;
+    if (titleEl) {
+      titleEl.textContent = isWarning ? 'Hurry — Less Than 3 Mins Left!' : 'Payment Reservation Active';
+    }
+    if (subEl) {
+      subEl.textContent = isWarning
+        ? 'Complete your exact UPI payment now before this paise slot releases.'
+        : 'Saved for 15 mins • Keeps running across page refreshes & app switches';
+    }
   }
 
   function updatePaiseBadgeDisplay(paise, baseTotal, payable) {
@@ -1260,14 +1461,7 @@ window.BookingApp = (() => {
     const paiseBadge = document.getElementById('pay-paise-badge');
     if (paiseBadge && !paymentSessionExpired) {
       const paiseTxt = String(paise).padStart(2, '0');
-      let holdTxt = '15:00';
-      if (lockedHoldExpiresAt) {
-        const secsLeft = Math.max(0, Math.ceil((lockedHoldExpiresAt - Date.now()) / 1000));
-        const mm = String(Math.floor(secsLeft / 60)).padStart(2, '0');
-        const ss = String(secsLeft % 60).padStart(2, '0');
-        holdTxt = `${mm}:${ss}`;
-      }
-      paiseBadge.textContent = `● Unique Code: .${paiseTxt} paise • Expires ${holdTxt}`;
+      paiseBadge.textContent = `● Unique Code: .${paiseTxt} paise • Active`;
     }
 
     const paiseSub = document.getElementById('pay-paise-sub');
@@ -1276,32 +1470,48 @@ window.BookingApp = (() => {
       const extraRupees = Math.max(0, Math.floor(payable) - Math.floor(baseTotal));
       paiseSub.textContent =
         extraRupees > 0
-          ? `Base ${formatINR(baseTotal)} + ₹${extraRupees}.${paiseTxt} unique identifier (valid 15 min)`
-          : `Base ${formatINR(baseTotal)} + ₹0.${paiseTxt} unique identifier (valid 15 min)`;
+          ? `Base ${formatINR(baseTotal)} + ₹${extraRupees}.${paiseTxt} unique identifier`
+          : `Base ${formatINR(baseTotal)} + ₹0.${paiseTxt} unique identifier`;
+    }
+
+    updateTimerCardDisplay();
+    updateActiveHoldBanner();
+  }
+
+  function tickHoldTimer() {
+    if (!lockedHoldExpiresAt) {
+      stopPaiseHoldTimer();
+      updateActiveHoldBanner();
+      return;
+    }
+    const msLeft = Number(lockedHoldExpiresAt) - Date.now();
+    const secsLeft = Math.max(0, Math.ceil(msLeft / 1000));
+    updateTimerCardDisplay();
+    updateActiveHoldBanner();
+    if (secsLeft <= 0) {
+      const wasStep3 = currentStep === 3;
+      if (lockedBaseTotal && lockedPaiseOffset) {
+        rememberPaiseOffset(lockedBaseTotal, lockedPaiseOffset);
+      }
+      releasePaiseHold(true);
+      if (wasStep3) {
+        setPaymentExpiredUi(true);
+        saveBookingDraft();
+        toast('15-minute payment window expired — QR & amount released.');
+      } else {
+        paymentSessionExpired = false;
+        saveBookingDraft();
+        toast('Your 15-minute reserved amount expired. A fresh paise will be assigned at checkout.');
+      }
     }
   }
 
-  function startPaiseHoldTimer(baseTotal) {
+  function startPaiseHoldTimer() {
     stopPaiseHoldTimer();
     if (!lockedHoldExpiresAt) return;
-    let expiredHandled = false;
-
-    paiseHoldTimer = setInterval(() => {
-      if (currentStep !== 3) {
-        stopPaiseHoldTimer();
-        return;
-      }
-      const secsLeft = Math.max(0, Math.ceil((lockedHoldExpiresAt - Date.now()) / 1000));
-      if (lockedPaiseOffset && lockedPayableAmount && !paymentSessionExpired) {
-        updatePaiseBadgeDisplay(lockedPaiseOffset, baseTotal, lockedPayableAmount);
-      }
-      if (secsLeft <= 0 && !expiredHandled) {
-        expiredHandled = true;
-        releasePaiseHold(true);
-        setPaymentExpiredUi(true);
-        toast('15-minute payment window expired — payment & QR cancelled.');
-      }
-    }, 1000);
+    tickHoldTimer();
+    if (!lockedHoldExpiresAt) return;
+    paiseHoldTimer = setInterval(tickHoldTimer, 1000);
   }
 
   function clearScreenshotSelection() {
@@ -1319,11 +1529,11 @@ window.BookingApp = (() => {
     if (pw) pw.style.display = 'none';
   }
 
-  function cancelPayment() {
+  async function cancelPayment() {
     if (!window.confirm('Cancel this payment and release your reserved amount? No booking will be submitted.')) {
       return;
     }
-    releasePaiseHold(true);
+    await releasePaiseHold(true);
     setPaymentExpiredUi(false);
     clearScreenshotSelection();
     const utrEl = document.getElementById('pay-utr');
@@ -1336,39 +1546,14 @@ window.BookingApp = (() => {
   }
 
   async function restartPaymentSession() {
-    releasePaiseHold(true);
+    await releasePaiseHold(true);
     setPaymentExpiredUi(false);
-    await renderPaymentStep();
+    await renderPaymentStep({ forceNew: true });
+    saveBookingDraft();
     toast('New 15-minute payment QR generated.', 'success');
   }
 
-  async function assignUniquePaiseAmount(baseTotal, options = {}) {
-    const { keepExisting = false, forceNew = false } = options;
-    if (keepExisting && lockedBaseTotal === baseTotal && lockedPayableAmount && lockedPaiseOffset) {
-      return { amount: lockedPayableAmount, paise: lockedPaiseOffset, expiresAt: lockedHoldExpiresAt };
-    }
-
-    try {
-      const preferred =
-        !forceNew && lockedBaseTotal === baseTotal && lockedPaiseOffset ? lockedPaiseOffset : null;
-      const { data, error } = await SB.client.rpc('claim_unique_paise', {
-        p_base_amount: baseTotal,
-        p_hold_minutes: 15,
-        p_preferred_paise: preferred
-      });
-      const row = Array.isArray(data) ? data[0] : data;
-      if (!error && row && Number(row.paise) >= 1) {
-        lockedBaseTotal = baseTotal;
-        lockedPaiseOffset = Number(row.paise);
-        lockedPayableAmount = Number(Number(row.total_amount).toFixed(2));
-        lockedHoldExpiresAt = row.expires_at ? Date.parse(row.expires_at) : Date.now() + 15 * 60 * 1000;
-        if (currentStep === 3) startPaiseHoldTimer(baseTotal);
-        return { amount: lockedPayableAmount, paise: lockedPaiseOffset, expiresAt: lockedHoldExpiresAt };
-      }
-    } catch {
-      // fallback to get_taken_paise if claim_unique_paise RPC is unavailable
-    }
-
+  async function pickFreshPreferredPaise(baseTotal, extraExcluded = new Set()) {
     const taken = new Set();
     try {
       const { data: takenArr } = await SB.client.rpc('get_taken_paise', { p_base_amount: baseTotal });
@@ -1376,29 +1561,145 @@ window.BookingApp = (() => {
         for (const p of takenArr) taken.add(Number(p));
       }
     } catch {
-      // ignore fallback to random unique paise
+      // Fallback safely if RPC check fails
     }
 
-    const candidates = [];
+    const recent = getRecentPaiseSet(baseTotal);
+    const fresh = [];
+    const fallbackNotLast = [];
+    const availableServer = [];
+
     for (let p = 1; p <= 99; p++) {
-      if (!taken.has(p)) candidates.push(p);
+      if (taken.has(p) || extraExcluded.has(p)) continue;
+      availableServer.push(p);
+      if (!recent.has(p)) {
+        fresh.push(p);
+      } else if (!lastExcludedPaise || Number(lastExcludedPaise.baseTotal) !== Math.floor(baseTotal) || Number(lastExcludedPaise.paise) !== p) {
+        fallbackNotLast.push(p);
+      }
     }
-    const pool = candidates.length > 0 ? candidates : Array.from({ length: 99 }, (_, i) => i + 1);
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
 
+    const pool =
+      fresh.length > 0
+        ? fresh
+        : fallbackNotLast.length > 0
+          ? fallbackNotLast
+          : availableServer.length > 0
+            ? availableServer
+            : Array.from({ length: 99 }, (_, i) => i + 1);
+    return {
+      chosen: pool[Math.floor(Math.random() * pool.length)],
+      hasFreshAlternative: fresh.length > 0
+    };
+  }
+
+  async function assignUniquePaiseAmount(baseTotal, options = {}) {
+    const { keepExisting = false, forceNew = false } = options;
+    const hasLiveExisting =
+      !forceNew &&
+      lockedBaseTotal === baseTotal &&
+      Number(lockedPaiseOffset) >= 1 &&
+      Boolean(lockedHoldExpiresAt) &&
+      Date.now() < Number(lockedHoldExpiresAt);
+
+    if (keepExisting && hasLiveExisting) {
+      if (!lockedPayableAmount) {
+        lockedPayableAmount = Number((baseTotal + Number(lockedPaiseOffset) / 100).toFixed(2));
+      }
+      startPaiseHoldTimer();
+      return { amount: lockedPayableAmount, paise: lockedPaiseOffset, expiresAt: lockedHoldExpiresAt };
+    }
+
+    const preservedExpiresAt = hasLiveExisting ? Number(lockedHoldExpiresAt) : null;
+    const existingPaise = hasLiveExisting ? Number(lockedPaiseOffset) : null;
+
+    if (forceNew && currentUser) {
+      await releasePaiseHold(true);
+    }
+
+    try {
+      let candidatePref = existingPaise;
+      let recentSet = getRecentPaiseSet(baseTotal);
+      let hadFreshAlt = false;
+
+      if (!hasLiveExisting) {
+        const picked = await pickFreshPreferredPaise(baseTotal);
+        candidatePref = picked.chosen;
+        hadFreshAlt = picked.hasFreshAlternative;
+      }
+
+      const holdMinutes = hasLiveExisting
+        ? Math.max(5, Math.min(15, Math.ceil((preservedExpiresAt - Date.now()) / 60000)))
+        : 15;
+
+      let { data, error } = await SB.client.rpc('claim_unique_paise', {
+        p_base_amount: baseTotal,
+        p_hold_minutes: holdMinutes,
+        p_preferred_paise: candidatePref
+      });
+      let row = Array.isArray(data) ? data[0] : data;
+
+      // If allocating fresh and Postgres had a stale hold repeating a recently used paise while a fresh one exists, clear & re-roll once
+      if (!hasLiveExisting && !error && row && recentSet.has(Number(row.paise)) && hadFreshAlt) {
+        const extraSkip = new Set([Number(row.paise)]);
+        await Promise.resolve(SB.client.rpc('release_paise_hold')).catch(() => {});
+        const retryPick = await pickFreshPreferredPaise(baseTotal, extraSkip);
+        const retryRes = await SB.client.rpc('claim_unique_paise', {
+          p_base_amount: baseTotal,
+          p_hold_minutes: 15,
+          p_preferred_paise: retryPick.chosen
+        });
+        if (!retryRes.error) {
+          const retryRow = Array.isArray(retryRes.data) ? retryRes.data[0] : retryRes.data;
+          if (retryRow && Number(retryRow.paise) >= 1) row = retryRow;
+        }
+      }
+
+      if (!error && row && Number(row.paise) >= 1) {
+        const assignedPaise = Number(row.paise);
+        const serverExpires = row.expires_at ? Date.parse(row.expires_at) : Date.now() + HOLD_DURATION_MS;
+        lockedBaseTotal = baseTotal;
+        lockedPaiseOffset = assignedPaise;
+        lockedPayableAmount = Number(Number(row.total_amount).toFixed(2));
+        if (hasLiveExisting && assignedPaise === existingPaise && preservedExpiresAt) {
+          lockedHoldExpiresAt = Math.min(preservedExpiresAt, serverExpires);
+        } else {
+          lockedHoldExpiresAt = Math.min(Date.now() + HOLD_DURATION_MS, serverExpires);
+        }
+        rememberPaiseOffset(baseTotal, assignedPaise);
+        startPaiseHoldTimer();
+        saveBookingDraft();
+        return { amount: lockedPayableAmount, paise: lockedPaiseOffset, expiresAt: lockedHoldExpiresAt };
+      }
+    } catch {
+      // fallback to pickFreshPreferredPaise if claim_unique_paise RPC is unavailable
+    }
+
+    if (hasLiveExisting) {
+      lockedPayableAmount = Number((baseTotal + existingPaise / 100).toFixed(2));
+      lockedHoldExpiresAt = preservedExpiresAt;
+      startPaiseHoldTimer();
+      saveBookingDraft();
+      return { amount: lockedPayableAmount, paise: existingPaise, expiresAt: lockedHoldExpiresAt };
+    }
+
+    const picked = await pickFreshPreferredPaise(baseTotal);
+    const chosen = picked.chosen;
     lockedBaseTotal = baseTotal;
     lockedPaiseOffset = chosen;
     lockedPayableAmount = Number((baseTotal + chosen / 100).toFixed(2));
-    lockedHoldExpiresAt = Date.now() + 15 * 60 * 1000;
-    if (currentStep === 3) startPaiseHoldTimer(baseTotal);
+    lockedHoldExpiresAt = Date.now() + HOLD_DURATION_MS;
+    rememberPaiseOffset(baseTotal, chosen);
+    startPaiseHoldTimer();
+    saveBookingDraft();
     return { amount: lockedPayableAmount, paise: chosen, expiresAt: lockedHoldExpiresAt };
   }
 
-  async function renderPaymentStep() {
+  async function renderPaymentStep(options = {}) {
     setPaymentExpiredUi(false);
     const tier = getSelectedTier();
     const baseTotal = Number(tier.price) * quantity;
-    const { amount: payable, paise } = await assignUniquePaiseAmount(baseTotal);
+    const { amount: payable, paise } = await assignUniquePaiseAmount(baseTotal, options);
     const bank = config.bank || {};
     const outroom = config.outroom || {};
 

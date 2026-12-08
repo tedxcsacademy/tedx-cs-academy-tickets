@@ -462,6 +462,16 @@
 
         <div class="booking-body">
           <div id="signed-in-user-banner" class="signed-in-banner" style="display:none;"></div>
+          <div id="active-hold-strip" class="active-hold-strip" style="display:none;">
+            <div class="active-hold-left">
+              <span class="hold-live-dot" aria-hidden="true"></span>
+              <span id="active-hold-text">Reserved: ₹0.00</span>
+            </div>
+            <div class="active-hold-right">
+              <span class="hold-mini-clock" id="active-hold-clock">15:00</span>
+              <button type="button" class="btn btn-primary btn-sm" onclick="window.BookingApp.goStep(3)">Pay Now →</button>
+            </div>
+          </div>
           <!-- STEP 1 -->
           <div id="step-panel-1">
             <div class="step1-grid">
@@ -552,12 +562,27 @@
                   <div>
                     <span class="tier-badge" style="margin:0 0 6px;">STEP A • PAY EXACT AMOUNT</span>
                     <div id="pay-paise-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.38);color:#6ee7b7;font-size:0.74rem;font-weight:800;">
-                      ● Unique Auto-Match Code Active
+                      ● Unique Code Active
                     </div>
                   </div>
                   <div class="pay-amount-col">
                     <span style="font-size:1.65rem;font-weight:900;color:var(--ted-red);font-family:var(--font-mono);" id="pay-amount-display">₹0</span>
-                    <div style="font-size:0.72rem;color:var(--text-muted);" id="pay-paise-sub">Includes unique paise for UTR-free verification</div>
+                    <div style="font-size:0.72rem;color:var(--text-muted);" id="pay-paise-sub">Includes unique paise for auto-verification</div>
+                  </div>
+                </div>
+                <div class="pay-timer-card" id="pay-timer-card" role="status" aria-live="polite">
+                  <div class="pay-timer-top">
+                    <div class="pay-timer-label-wrap">
+                      <span class="hold-live-dot" id="pay-timer-dot" aria-hidden="true"></span>
+                      <div>
+                        <div class="pay-timer-title" id="pay-timer-title">Payment Reservation Active</div>
+                        <div class="pay-timer-sub" id="pay-timer-sub">Saved for 15 mins • Keeps ticking even if you refresh or switch apps</div>
+                      </div>
+                    </div>
+                    <div class="pay-timer-clock" id="pay-timer-clock">15:00</div>
+                  </div>
+                  <div class="pay-timer-bar-track" aria-hidden="true">
+                    <div class="pay-timer-bar-fill" id="pay-timer-bar-fill" style="width:100%;"></div>
                   </div>
                 </div>
                 <div id="outroom-pay-box" style="display:none;margin:14px 0;padding:16px;border-radius:14px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.32);">

@@ -881,6 +881,171 @@ body.intro-ready .hero-stagger.d2 {
   text-align: right;
 }
 
+.active-hold-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(235, 0, 40, 0.09));
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.active-hold-left,
+.active-hold-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.active-hold-left {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #ecfdf5;
+}
+
+.hold-mini-clock {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: #6ee7b7;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(5, 34, 24, 0.72);
+  border: 1px solid rgba(110, 231, 183, 0.3);
+}
+
+.hold-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65);
+  animation: holdPulse 1.8s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes holdPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.pay-timer-card {
+  margin: 14px 0 4px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.11), rgba(15, 23, 42, 0.7));
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  transition: border-color 0.25s, background 0.25s;
+}
+
+.pay-timer-card.is-warning {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.75));
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.pay-timer-card.is-warning .hold-live-dot {
+  background: #f59e0b;
+}
+
+.pay-timer-card.is-warning .pay-timer-clock {
+  color: #fde68a;
+  background: rgba(120, 53, 15, 0.55);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.pay-timer-card.is-warning .pay-timer-bar-fill {
+  background: linear-gradient(90deg, #f59e0b, #eb0028);
+}
+
+.pay-timer-card.is-expired {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(15, 23, 42, 0.75));
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.pay-timer-card.is-expired .hold-live-dot {
+  background: #ef4444;
+  animation: none;
+}
+
+.pay-timer-card.is-expired .pay-timer-clock {
+  color: #fca5a5;
+  background: rgba(127, 29, 29, 0.55);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.pay-timer-card.is-expired .pay-timer-bar-fill {
+  background: #ef4444;
+}
+
+.pay-timer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pay-timer-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pay-timer-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.pay-timer-sub {
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.pay-timer-clock {
+  font-family: var(--font-mono);
+  font-size: 1.32rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #6ee7b7;
+  padding: 6px 13px;
+  border-radius: 12px;
+  background: rgba(5, 34, 24, 0.78);
+  border: 1px solid rgba(110, 231, 183, 0.34);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-timer-bar-track {
+  margin-top: 10px;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.pay-timer-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+  transition: width 0.4s linear, background 0.3s ease;
+}
+
 .pay-qr-stack {
   display: flex;
   flex-direction: column;
@@ -1812,6 +1977,31 @@ table.data-table tr:hover td {
     text-align: center;
     padding-top: 10px;
     border-top: 1px dashed var(--border-subtle);
+  }
+  .active-hold-strip {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 12px;
+  }
+  .active-hold-right {
+    width: 100%;
+    justify-content: center;
+  }
+  .pay-timer-top {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .pay-timer-label-wrap {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pay-timer-clock {
+    width: 100%;
+    text-align: center;
+    font-size: 1.4rem;
   }
   .pay-exact-top {
     flex-direction: column;

@@ -413,10 +413,17 @@ begin
         set base_rupees = excluded.base_rupees,
             paise = excluded.paise,
             total_amount = excluded.total_amount,
-            expires_at = excluded.expires_at,
+            expires_at = case
+              when paise_holds.base_rupees = excluded.base_rupees
+                and paise_holds.paise = excluded.paise
+                and paise_holds.expires_at > now()
+              then paise_holds.expires_at
+              else excluded.expires_at
+            end,
             updated_at = now();
 
-      return query select v_candidate_amt, v_candidate_base, v_candidate_paise, v_expires;
+      return query select v_candidate_amt, v_candidate_base, v_candidate_paise,
+        coalesce((select h.expires_at from public.paise_holds h where h.user_id = v_uid), v_expires);
       return;
     end if;
   end if;
