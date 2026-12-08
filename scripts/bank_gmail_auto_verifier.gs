@@ -25,6 +25,7 @@ const PROCESSED_LABEL = 'TEDx_Verified';
 function runTedxGmailAutomation() {
   sendPendingVerifiedTicketEmails();
   checkBankCreditEmails();
+  checkSceeneOrderEmails();
 }
 
 /**
@@ -255,4 +256,56 @@ function extractUtrAndAmount(text) {
     }
   }
   return { utr, amount };
+}
+
+function checkSceeneOrderEmails() {
+  if (!BANK_WEBHOOK_SECRET || BANK_WEBHOOK_SECRET === 'REPLACE_WITH_YOUR_SECRET') return;
+  let label = GmailApp.getUserLabelByName(PROCESSED_LABEL);
+  if (!label) label = GmailApp.createLabel(PROCESSED_LABEL);
+
+  const query = `newer_than:2d -label:${PROCESSED_LABEL} (from:sceene.in OR "sceene.in") (order OR ticket OR registration OR booking OR paid)`;
+  const threads = GmailApp.search(query, 0, 25);
+
+  for (const thread of threads) {
+    const messages = thread.getMessages();
+    let allOk = true;
+
+    for (const msg of messages) {
+      const text = `${msg.getSubject()} \n ${msg.getPlainBody()}`;
+      const extracted = extractSceeneOrderFromEmail(text);
+      if (!extracted.email && !extracted.phone) continue;
+
+      const res = UrlFetchApp.fetch(`${SITE_BASE_URL}/api/webhooks/sceene`, {
+        method: 'post',
+        contentType: 'application/json',
+        muteHttpExceptions: true,
+        headers: { 'x-webhook-secret': BANK_WEBHOOK_SECRET },
+        payload: JSON.stringify(extracted)
+      });
+
+      const code = res.getResponseCode();
+      Logger.log(`Sceene email (${extracted.email || extracted.phone}): HTTP ${code} ${res.getContentText()}`);
+      if (code >= 500) allOk = false;
+    }
+
+    if (allOk) thread.addLabel(label);
+  }
+}
+
+function extractSceeneOrderFromEmail(text) {
+  const src = String(text || '');
+  const emailMatches = src.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  const email =
+    emailMatches.find((e) => !/sceene\.in$|tedxcsacademy@gmail\.com$|noreply@/i.test(e)) || '';
+  const phoneMatch = src.match(/(?:\+91[\s-]?)?([6-9][0-9]{9})\b/);
+  const phone = phoneMatch ? phoneMatch[1] : '';
+  const nameMatch = src.match(/(?:Name|Attendee|Buyer|Customer)\s*[:\-]\s*([A-Za-z][A-Za-z .'-]{1,70})/i);
+  const name = nameMatch ? nameMatch[1].trim() : 'Sceene Attendee';
+  const orderMatch = src.match(/(?:Order\s*(?:ID|No\.?|#)?|Booking\s*(?:ID|Ref)?|Ticket\s*Code)\s*[:#\-]?\s*([A-Z0-9\-]{4,32})/i);
+  const orderId = orderMatch ? orderMatch[1].trim() : '';
+  const qtyMatch = src.match(/(?:Quantity|Qty|Tickets?)\s*[:\-]?\s*([1-5])\b/i);
+  const quantity = qtyMatch ? Number(qtyMatch[1]) : 1;
+  const amtMatch = src.match(/(?:INR|Rs\.?|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  const amount = amtMatch ? Number(amtMatch[1].replace(/,/g, '')) : 0;
+  return { order_id: orderId, name, email, phone, quantity, amount, status: 'PAID' };
 }

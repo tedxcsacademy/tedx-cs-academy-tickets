@@ -719,6 +719,206 @@ window.AdminApp = (() => {
     }
   }
 
+  let parsedSceeneOrders = [];
+
+  function parseCsvRows(text) {
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+    const src = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (inQuotes) {
+        if (ch === '"' && src[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          cell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(cell.trim());
+        cell = '';
+      } else if (ch === '\n') {
+        row.push(cell.trim());
+        if (row.some((c) => c !== '')) rows.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+    row.push(cell.trim());
+    if (row.some((c) => c !== '')) rows.push(row);
+    return rows;
+  }
+
+  function parseSceeneOrdersInput(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return [];
+    const rows = parseCsvRows(trimmed);
+    if (rows.length === 0) return [];
+
+    const firstLower = rows[0].map((c) => c.toLowerCase());
+    const looksLikeHeader = firstLower.some((c) =>
+      /(email|name|phone|mobile|order|ticket|qty|quantity|amount|total)/.test(c)
+    );
+    const headers = looksLikeHeader ? firstLower : ['name', 'email', 'phone', 'quantity', 'amount', 'order_id', 'tier'];
+    const dataRows = looksLikeHeader ? rows.slice(1) : rows;
+
+    const findCol = (patterns) => headers.findIndex((h) => patterns.some((p) => p.test(h)));
+    const iOrder = findCol([/order.?id/, /^id$/, /reference/, /payment.?id/, /txn/]);
+    const iName = findCol([/full.?name/, /buyer.?name/, /attendee/, /customer/, /^name$/]);
+    const iEmail = findCol([/email/, /e-mail/]);
+    const iPhone = findCol([/phone/, /mobile/, /contact/, /whatsapp/]);
+    const iQty = findCol([/qty/, /quantity/, /tickets?/, /count/, /seats?/]);
+    const iAmt = findCol([/amount/, /total/, /price/, /paid/]);
+    const iTier = findCol([/tier/, /pass/, /ticket.?type/, /category/]);
+
+    return dataRows
+      .map((cols) => {
+        const get = (idx, fallbackIdx) => (idx >= 0 ? cols[idx] || '' : fallbackIdx >= 0 ? cols[fallbackIdx] || '' : '');
+        const email = get(iEmail, 1).trim().toLowerCase();
+        const name = get(iName, 0).trim() || 'Sceene Attendee';
+        const phone = get(iPhone, 2).trim();
+        const qtyRaw = Number(String(get(iQty, 3) || '1').replace(/[^0-9.]/g, '')) || 1;
+        const amtRaw = Number(String(get(iAmt, 4) || '0').replace(/[^0-9.]/g, '')) || 0;
+        const orderId = get(iOrder, 5).trim();
+        const tierName = get(iTier, 6).trim() || 'Early Bird Pass';
+        return {
+          order_id: orderId,
+          name,
+          email,
+          phone,
+          quantity: Math.max(1, Math.min(5, Math.round(qtyRaw))),
+          amount: amtRaw,
+          tier_name: tierName
+        };
+      })
+      .filter((o) => o.email || o.phone);
+  }
+
+  function openSceeneImportModal() {
+    parsedSceeneOrders = [];
+    document.getElementById('modal-title').textContent = 'Import Sceene Orders → Issue Branded TEDx E-Tickets';
+    document.getElementById('modal-body').innerHTML = `
+      <p style="font-size:0.86rem;color:var(--text-secondary);margin-top:0;line-height:1.5;">
+        Upload the exported <strong>Orders CSV</strong> from your Sceene Organizer Dashboard (or paste rows below). Each order automatically creates a <strong>VERIFIED</strong> booking &amp; <code>TEDXCSA-26-XXXXXX</code> E-Tickets, unlocks <code>/ticket</code>, and emails the official TEDx PNG pass.
+      </p>
+      <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="file" id="sceene-csv-file" accept=".csv,.txt,text/csv" class="input" style="max-width:300px;padding:7px;" />
+        <span style="font-size:0.76rem;color:var(--text-muted);">Webhook URL: <code>https://tedxcsacademy.com/api/webhooks/sceene</code></span>
+      </div>
+      <textarea id="sceene-csv-input" class="textarea" rows="6" placeholder="Name, Email, Phone, Quantity, Amount, Order ID&#10;Ramesh K, ramesh@gmail.com, 9876543210, 1, 1199, SCN-1042"></textarea>
+      <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" onclick="window.AdminApp.previewSceeneImport()">Preview Orders</button>
+        <button type="button" class="btn btn-secondary" onclick="window.AdminApp.closeModal()">Close</button>
+      </div>
+      <div id="sceene-import-results" style="margin-top:16px;"></div>
+    `;
+    const fileInput = document.getElementById('sceene-csv-file');
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const box = document.getElementById('sceene-csv-input');
+          if (box) box.value = String(ev.target?.result || '');
+          previewSceeneImport();
+        };
+        reader.readAsText(f);
+      });
+    }
+    document.getElementById('admin-modal').classList.add('open');
+  }
+
+  function previewSceeneImport() {
+    const raw = document.getElementById('sceene-csv-input')?.value || '';
+    const outEl = document.getElementById('sceene-import-results');
+    const orders = parseSceeneOrdersInput(raw);
+    parsedSceeneOrders = orders;
+    if (orders.length === 0) {
+      outEl.innerHTML = `<div style="color:var(--crimson);font-size:0.86rem;">No valid orders found. Include at least Name, Email, Phone, Quantity, Amount.</div>`;
+      return;
+    }
+
+    const existingUtrs = new Set(allBookings.map((b) => String(b.utr_number || '').toLowerCase()));
+    const rowsHtml = orders
+      .map((o) => {
+        const dedupeKey = o.order_id
+          ? `sceene-${o.order_id.toLowerCase()}`
+          : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
+        const isDup = existingUtrs.has(dedupeKey);
+        return `
+          <tr>
+            <td><strong>${escapeHtml(o.name)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.email || o.phone)}</span></td>
+            <td>${o.quantity}× ${escapeHtml(o.tier_name)}</td>
+            <td style="font-family:var(--font-mono);">${formatINR(o.amount)}</td>
+            <td>${isDup ? '<span class="status-pill status-REJECTED">Already Imported</span>' : '<span class="status-pill status-VERIFIED">Ready</span>'}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    outEl.innerHTML = `
+      <div style="font-weight:700;font-size:0.86rem;margin-bottom:8px;color:#6ee7b7;">Parsed ${orders.length} order(s):</div>
+      <div class="table-wrap" style="max-height:240px;overflow:auto;">
+        <table class="data-table">
+          <thead><tr><th>Buyer</th><th>Pass</th><th>Amount</th><th>Status</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div style="margin-top:12px;">
+        <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()">
+          ✓ Issue Verified TEDx E-Tickets &amp; Send Emails
+        </button>
+      </div>
+    `;
+  }
+
+  async function confirmSceeneImport() {
+    if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) return;
+    const btn = document.getElementById('sceene-import-confirm-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Importing & Sending E-Tickets...';
+    }
+    try {
+      const session = await SB.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Admin session expired — please refresh.');
+      const res = await fetch('/api/admin/import-sceene-orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ orders: parsedSceeneOrders })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || 'Sceene import failed.');
+      }
+      toast(
+        `Issued ${data.created || 0} TEDx booking(s) (${data.duplicates || 0} skipped duplicate, ${data.emailsSent || 0} email(s) sent).`,
+        'success'
+      );
+      closeModal();
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message || 'Import failed.');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✓ Issue Verified TEDx E-Tickets & Send Emails';
+      }
+    }
+  }
+
   async function sendTicketEmail({ bookingId = null, ticketId = null, forceResend = false, silent = false, skipReload = false } = {}) {
     try {
       const session = await SB.getSession();
@@ -1844,6 +2044,9 @@ window.AdminApp = (() => {
     openBulkVerifyModal,
     scanBulkStatement,
     confirmBulkVerify,
+    openSceeneImportModal,
+    previewSceeneImport,
+    confirmSceeneImport,
     verifyBooking,
     sendTicketEmail,
     rejectBooking,

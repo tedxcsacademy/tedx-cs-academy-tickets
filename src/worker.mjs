@@ -848,6 +848,217 @@ async function getTierCounts(db) {
   return map;
 }
 
+async function resolveSupabaseUserIdMap(sbUrl, sbSecret) {
+  const map = new Map();
+  let fallbackId = null;
+  try {
+    const res = await fetch(`${sbUrl}/auth/v1/admin/users?page=1&per_page=200`, {
+      headers: { apikey: sbSecret, Authorization: `Bearer ${sbSecret}` }
+    });
+    if (res.ok) {
+      const out = await res.json();
+      const users = Array.isArray(out?.users) ? out.users : [];
+      for (const u of users) {
+        const em = String(u?.email || '').trim().toLowerCase();
+        if (em && u?.id) {
+          map.set(em, u.id);
+          if (em === 'tedxcsacademy@gmail.com') fallbackId = u.id;
+        }
+      }
+      if (!fallbackId && users[0]?.id) fallbackId = users[0].id;
+    }
+  } catch {
+    // ignore lookup error
+  }
+  return { map, fallbackId };
+}
+
+function normalizeSceeneOrderPayload(raw) {
+  const d = raw?.data || raw?.order || raw?.registration || raw || {};
+  const buyer = d.buyer || d.customer || d.attendee || d.user || {};
+  const orderId = sanitizeText(
+    d.order_id || d.orderId || d.id || d.payment_id || d.transaction_id || d.reference_id || d.ticket_code || '',
+    80
+  );
+  const name = sanitizeText(
+    d.name || d.full_name || d.fullName || d.buyer_name || d.customer_name || d.attendee_name || buyer.name || buyer.full_name || '',
+    100
+  );
+  const email = sanitizeText(
+    d.email || d.buyer_email || d.customer_email || d.attendee_email || buyer.email || '',
+    140
+  ).toLowerCase();
+  const phone = sanitizeText(
+    d.phone || d.mobile || d.contact || d.buyer_phone || d.customer_phone || buyer.phone || '',
+    30
+  );
+  const qtyRaw = Number(d.quantity || d.qty || d.tickets_count || (Array.isArray(d.attendees) ? d.attendees.length : 1) || 1);
+  const quantity = Math.max(1, Math.min(5, Number.isFinite(qtyRaw) ? Math.round(qtyRaw) : 1));
+  const rawAmt = Number(d.amount || d.total_amount || d.total || d.price || 0);
+  const totalAmount = Number.isFinite(rawAmt) && rawAmt >= 0 ? Math.round(rawAmt * 100) / 100 : 0;
+  const tierName = sanitizeText(d.tier_name || d.tier || d.ticket_name || d.pass_name || 'Early Bird Pass', 80);
+  const attendees = Array.isArray(d.attendees) ? d.attendees : [];
+  return { orderId, name, email, phone, quantity, totalAmount, tierName, attendees };
+}
+
+async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sourceTag = 'sceene-import') {
+  const sbHeaders = {
+    apikey: sbSecret,
+    Authorization: `Bearer ${sbSecret}`,
+    'Content-Type': 'application/json',
+    Prefer: 'return=representation'
+  };
+  const { map: userMap, fallbackId } = await resolveSupabaseUserIdMap(sbUrl, sbSecret);
+  if (!fallbackId) {
+    throw new Error('No Supabase auth user found to link imported Sceene orders. Sign in once as admin first.');
+  }
+
+  const results = [];
+  let created = 0;
+  let duplicates = 0;
+  let emailsSent = 0;
+  let emailsQueued = 0;
+
+  for (const raw of rawOrders) {
+    const order = normalizeSceeneOrderPayload(raw);
+    if (!order.email && !order.phone) {
+      results.push({ ok: false, error: 'Missing buyer email or phone', order });
+      continue;
+    }
+
+    const dedupeKey = order.orderId
+      ? `SCEENE-${order.orderId}`
+      : `SCEENE-${(order.email || order.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(order.totalAmount)}`;
+
+    const dupRes = await fetch(
+      `${sbUrl}/rest/v1/bookings?utr_number=ilike.${encodeURIComponent(dedupeKey)}&select=id,booking_ref&limit=1`,
+      { headers: sbHeaders }
+    );
+    const dupRows = dupRes.ok ? await dupRes.json() : [];
+    if (Array.isArray(dupRows) && dupRows.length > 0) {
+      duplicates++;
+      results.push({ ok: true, duplicate: true, bookingRef: dupRows[0].booking_ref, email: order.email, utr: dedupeKey });
+      continue;
+    }
+
+    const ownerUid = (order.email && userMap.get(order.email)) || fallbackId;
+    const bookingRef = `TEDX-SC-${generateCode(6)}`;
+    const now = new Date().toISOString();
+    const unitPrice = order.quantity > 0 ? Math.round((order.totalAmount / order.quantity) * 100) / 100 : order.totalAmount;
+    const tierId = order.tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
+
+    const bkRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify({
+        user_id: ownerUid,
+        user_email: order.email || 'tedxcsacademy@gmail.com',
+        booking_ref: bookingRef,
+        primary_name: order.name || 'Sceene Attendee',
+        primary_email: order.email || 'tedxcsacademy@gmail.com',
+        primary_phone: order.phone || 'Not provided',
+        tier_id: tierId,
+        tier_name: order.tierName,
+        unit_price: unitPrice,
+        quantity: order.quantity,
+        total_amount: order.totalAmount,
+        payment_method: 'SCEENE',
+        payment_provider: 'SCEENE',
+        utr_number: dedupeKey,
+        payment_date: now.slice(0, 16),
+        payment_note: `Imported via ${sourceTag}${order.orderId ? ` (Order ${order.orderId})` : ''}`,
+        screenshot_path: '',
+        status: 'VERIFIED',
+        verified_by: sourceTag,
+        verified_at: now
+      })
+    });
+    if (!bkRes.ok) {
+      const errTxt = await bkRes.text();
+      results.push({ ok: false, error: errTxt, email: order.email });
+      continue;
+    }
+    const bkInserted = await bkRes.json();
+    const bookingRow = Array.isArray(bkInserted) ? bkInserted[0] : bkInserted;
+
+    const ticketRows = [];
+    for (let i = 0; i < order.quantity; i++) {
+      const att = order.attendees[i] || {};
+      const ticketId = `TEDXCSA-26-${generateCode(6)}`;
+      const attName = sanitizeText(att.name || att.full_name || order.name || `Attendee ${i + 1}`, 100);
+      const attEmail = sanitizeText(att.email || order.email || 'tedxcsacademy@gmail.com', 140).toLowerCase();
+      const attPhone = sanitizeText(att.phone || att.mobile || order.phone || 'Not provided', 30);
+      ticketRows.push({
+        user_id: ownerUid,
+        ticket_id: ticketId,
+        booking_id: bookingRow.id,
+        booking_ref: bookingRef,
+        barcode_payload: ticketId.replace(/-/g, ''),
+        signature: generateCode(12),
+        tier_id: tierId,
+        tier_name: order.tierName,
+        seat_zone: 'CS Hall Main Arena',
+        full_name: attName,
+        email: attEmail,
+        phone: attPhone,
+        dob: sanitizeText(att.dob || '2008-01-01', 20),
+        age: Math.max(5, Math.min(100, Number(att.age) || 18)),
+        gender: sanitizeText(att.gender || '', 30) || null,
+        category: sanitizeText(att.category || 'General Guest / Professional', 60),
+        institution: sanitizeText(att.institution || 'Sceene Registration', 100),
+        campus: sanitizeText(att.campus || '', 60) || null,
+        grade_or_role: sanitizeText(att.grade || att.role || '', 60) || null,
+        roll_or_id: sanitizeText(att.roll || '', 60) || null,
+        city: sanitizeText(att.city || 'Coimbatore', 60),
+        dietary: sanitizeText(att.dietary || 'Veg', 30),
+        tshirt_size: sanitizeText(att.tshirt_size || '', 20) || null,
+        emergency_name: attName,
+        emergency_phone: attPhone,
+        referral_source: 'Sceene',
+        status: 'VERIFIED',
+        checked_in: false
+      });
+    }
+
+    const tkRes = await fetch(`${sbUrl}/rest/v1/tickets`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify(ticketRows)
+    });
+    if (!tkRes.ok) {
+      const tkErr = await tkRes.text();
+      results.push({ ok: false, error: `Booking created (${bookingRef}) but ticket insert failed: ${tkErr}`, email: order.email });
+      continue;
+    }
+
+    await fetch(`${sbUrl}/rest/v1/audit_logs`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify({
+        action: 'SCEENE_ORDER_ISSUED',
+        actor: sourceTag,
+        target_id: bookingRef,
+        details: { utr: dedupeKey, email: order.email, quantity: order.quantity, totalAmount: order.totalAmount }
+      })
+    });
+
+    const emailDispatch = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: bookingRow.id });
+    emailsSent += Number(emailDispatch?.sent || 0);
+    emailsQueued += Number(emailDispatch?.queued || 0);
+    created++;
+    results.push({
+      ok: true,
+      duplicate: false,
+      bookingRef,
+      email: order.email,
+      quantity: order.quantity,
+      emailDispatch
+    });
+  }
+
+  return { ok: true, created, duplicates, emailsSent, emailsQueued, results };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1114,6 +1325,79 @@ export default {
         const emailDispatch = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: target.id });
 
         return json({ ok: true, matched: true, bookingRef: target.booking_ref, status: 'VERIFIED', emailDispatch });
+      }
+
+      // Real-Time Sceene Webhook -> creates VERIFIED TEDx booking + tickets + sends E-Ticket email
+      if (method === 'POST' && pathname === '/api/webhooks/sceene') {
+        const rawBody = await request.text();
+        const secret = env.SCEENE_WEBHOOK_SECRET || env.BANK_WEBHOOK_SECRET || '';
+        if (secret) {
+          const sigHeader =
+            request.headers.get('x-sceene-signature') ||
+            request.headers.get('x-webhook-secret') ||
+            request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+            '';
+          const expectedHmac = await hmacHex(secret, rawBody);
+          if (sigHeader !== secret && sigHeader !== expectedHmac) {
+            return json({ error: 'Invalid Sceene webhook signature or secret.' }, 401);
+          }
+        }
+
+        let body = {};
+        try {
+          body = JSON.parse(rawBody || '{}');
+        } catch {
+          return json({ error: 'Invalid JSON payload.' }, 400);
+        }
+
+        const data = body.data || body.order || body.registration || body;
+        const statusStr = String(data.status || body.event || body.type || 'PAID').toUpperCase();
+        const isPaid =
+          !statusStr ||
+          statusStr.includes('PAID') ||
+          statusStr.includes('SUCCESS') ||
+          statusStr.includes('COMPLETED') ||
+          statusStr.includes('CONFIRMED') ||
+          data.paid === true;
+        if (!isPaid || statusStr.includes('FAIL') || statusStr.includes('CANCEL') || statusStr.includes('REFUND')) {
+          return json({ ok: true, ignored: true, reason: `Status ignored (${statusStr})` });
+        }
+
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        if (!sbSecret) {
+          return json({ ok: false, error: 'Configure SUPABASE_SECRET_KEY in Cloudflare Worker secrets.' }, 500);
+        }
+
+        const out = await importSceeneOrdersToSupabase(env, sbUrl, sbSecret, [body], 'sceene-webhook');
+        return json(out);
+      }
+
+      // Admin-authenticated Sceene CSV/Order Batch Import -> creates VERIFIED TEDx E-Tickets & sends emails
+      if (method === 'POST' && pathname === '/api/admin/import-sceene-orders') {
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        const expectedSecret = env.BANK_WEBHOOK_SECRET || '';
+        const providedSecret = request.headers.get('x-webhook-secret') || '';
+
+        const hasSecretAuth = Boolean(expectedSecret && providedSecret === expectedSecret);
+        const adminUser = hasSecretAuth
+          ? { email: 'tedxcsacademy@gmail.com' }
+          : await verifyAdminJwt(request, sbUrl, sbSecret || 'sb_publishable_VxekKTkN2jgFJkRIQsuBMQ_pd4OhOn7');
+        if (!adminUser) {
+          return json({ error: 'Admin authentication required.' }, 401);
+        }
+        if (!sbSecret) {
+          return json({ error: 'Configure SUPABASE_SECRET_KEY in Cloudflare Worker secrets.' }, 500);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const orders = Array.isArray(body.orders) ? body.orders : [];
+        if (orders.length === 0) {
+          return json({ error: 'Provide at least one Sceene order in orders[].' }, 400);
+        }
+        const out = await importSceeneOrdersToSupabase(env, sbUrl, sbSecret, orders, 'admin-sceene-csv');
+        return json(out);
       }
 
       // Bank Email / SMS Auto-Verification Webhook -> matches UTR (+ amount) in Supabase
