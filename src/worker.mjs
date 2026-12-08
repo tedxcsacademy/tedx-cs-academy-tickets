@@ -1339,14 +1339,14 @@ export default {
         const pn = sanitizeText(url.searchParams.get('pn') || bank.accountName || 'TEDx CS Academy Coimbatore Youth', 80);
         const note = sanitizeText(url.searchParams.get('note') || `${event.brandMain}${event.brandSup} ${event.chapterLine1} Youth`, 60);
 
-        const upiParams = new URLSearchParams({
-          pa,
-          pn,
-          cu: 'INR',
-          tn: note
-        });
-        if (amount > 0) upiParams.set('am', amount.toFixed(2));
-        const upiUri = `upi://pay?${upiParams.toString()}`;
+        const queryParts = [
+          `pa=${encodeURIComponent(pa)}`,
+          `pn=${encodeURIComponent(pn)}`,
+          'cu=INR'
+        ];
+        if (note) queryParts.push(`tn=${encodeURIComponent(note)}`);
+        if (amount > 0) queryParts.push(`am=${encodeURIComponent(amount.toFixed(2))}`);
+        const upiUri = `upi://pay?${queryParts.join('&')}`;
         const dataUrl = generateQrDataUrl(upiUri);
         return json({ upiUri, dataUrl });
       }

@@ -594,10 +594,20 @@
                   </div>
                   <div style="margin-top:10px;">
                     <a id="upi-deep-link" href="#" class="btn btn-primary btn-sm" style="width:100%;max-width:300px;">Pay Exact Amount via Google Pay →</a>
+                    <div style="margin-top:8px;font-size:0.74rem;line-height:1.45;color:var(--text-muted);max-width:330px;margin-left:auto;margin-right:auto;">
+                      If Google Pay shows a &ldquo;bank limit&rdquo; error on link tap, open GPay → <strong>Pay UPI ID</strong>, copy the UPI ID &amp; Exact Amount below, and pay directly.
+                    </div>
                   </div>
                 </div>
 
                 <div style="margin-top:14px;">
+                  <div class="bank-row" id="bk-row-amount">
+                    <span class="bank-key">Exact Amount</span>
+                    <span class="bank-val">
+                      ₹<span id="bk-exact-amount">0.00</span>
+                      <button type="button" class="copy-btn" onclick="window.BookingApp.copyExactAmount()">Copy</button>
+                    </span>
+                  </div>
                   <div class="bank-row" id="bk-row-upi">
                     <span class="bank-key">UPI ID</span>
                     <span class="bank-val">

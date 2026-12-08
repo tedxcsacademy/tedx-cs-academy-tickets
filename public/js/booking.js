@@ -1076,6 +1076,8 @@ window.BookingApp = (() => {
   function updatePaiseBadgeDisplay(paise, baseTotal, payable) {
     const amtEl = document.getElementById('pay-amount-display');
     if (amtEl) amtEl.textContent = formatINR(payable);
+    const copyAmtEl = document.getElementById('bk-exact-amount');
+    if (copyAmtEl) copyAmtEl.textContent = Number(payable || 0).toFixed(2);
 
     const paiseBadge = document.getElementById('pay-paise-badge');
     if (paiseBadge && !paymentSessionExpired) {
@@ -1290,15 +1292,18 @@ window.BookingApp = (() => {
     btnDyn.classList.toggle('btn-primary', qrMode === 'dynamic');
     btnDyn.classList.toggle('btn-secondary', qrMode !== 'dynamic');
 
-    const upiParams = new URLSearchParams({
-      pa: upiId,
-      pn: bank.accountName || 'TEDx CS Academy Coimbatore Youth',
-      cu: 'INR',
-      tn: `TEDx CSA Youth ${quantity}x`,
-      am: Number(total).toFixed(2)
-    });
+    const upiQuery = [
+      `pa=${encodeURIComponent(upiId)}`,
+      `pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}`,
+      'cu=INR',
+      `tn=${encodeURIComponent(`TEDx CSA Youth ${quantity}x`)}`,
+      `am=${encodeURIComponent(Number(total).toFixed(2))}`
+    ].join('&');
+    const copyAmtEl = document.getElementById('bk-exact-amount');
+    if (copyAmtEl) copyAmtEl.textContent = Number(total).toFixed(2);
+
     const buildGooglePayHref = (rawUpiUri) => {
-      const qs = String(rawUpiUri || '').split('?')[1] || upiParams.toString();
+      const qs = String(rawUpiUri || '').split('?')[1] || upiQuery;
       const tezUri = `tez://upi/pay?${qs}`;
       if (/Android/i.test(navigator.userAgent || '')) {
         return `intent://pay?${qs}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;S.browser_fallback_url=${encodeURIComponent(tezUri)};end`;
@@ -1306,7 +1311,7 @@ window.BookingApp = (() => {
       return tezUri;
     };
 
-    const fallbackUpiUri = `upi://pay?${upiParams.toString()}`;
+    const fallbackUpiUri = `upi://pay?${upiQuery}`;
     if (deepLinkEl) {
       deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
       deepLinkEl.textContent = `Pay ${formatINR(total)} via Google Pay →`;
@@ -1335,6 +1340,11 @@ window.BookingApp = (() => {
   function copyBankField(field) {
     const val = config?.bank?.[field];
     if (val) copyText(val, 'Copied');
+  }
+
+  function copyExactAmount() {
+    const val = lockedPayableAmount ? Number(lockedPayableAmount).toFixed(2) : document.getElementById('bk-exact-amount')?.textContent?.trim();
+    if (val && val !== '0.00') copyText(val, 'Copied Exact Amount');
   }
 
   function setDefaultPayDate() {
@@ -1773,6 +1783,7 @@ window.BookingApp = (() => {
     cancelPayment,
     restartPaymentSession,
     copyBankField,
+    copyExactAmount,
     submitBooking,
     resetBooking
   };
