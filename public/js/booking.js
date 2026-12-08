@@ -1794,17 +1794,11 @@ window.BookingApp = (() => {
       btnStatic.classList.toggle('btn-secondary', qrMode !== 'static');
     }
 
-    const isStaticMode = qrMode === 'static';
-    const noteText = `TEDx CSA Youth ${quantity}x`;
     const baseParts = [
       `pa=${encodeURIComponent(upiId)}`,
       `pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}`,
       'cu=INR'
     ];
-    if (!isStaticMode) {
-      baseParts.push(`tn=${encodeURIComponent(noteText)}`);
-      baseParts.push(`am=${encodeURIComponent(Number(total).toFixed(2))}`);
-    }
     const upiQuery = baseParts.join('&');
     const copyAmtEl = document.getElementById('bk-exact-amount');
     if (copyAmtEl) copyAmtEl.textContent = Number(total).toFixed(2);
@@ -1825,8 +1819,8 @@ window.BookingApp = (() => {
       deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
       const lblEl = document.getElementById('gpay-btn-label');
       const gpayAmtEl = document.getElementById('gpay-btn-amount');
-      if (lblEl) lblEl.textContent = isStaticMode ? 'Open with' : 'Pay with';
-      if (gpayAmtEl) gpayAmtEl.textContent = formatINR(total);
+      if (lblEl) lblEl.textContent = 'Open with';
+      if (gpayAmtEl) gpayAmtEl.textContent = `Enter ${formatINR(total)}`;
     }
 
     if (qrMode === 'custom' && bank.customQrUrl) {
@@ -1836,17 +1830,13 @@ window.BookingApp = (() => {
     }
 
     try {
-      const reqAmount = isStaticMode ? '0' : Number(total).toFixed(2);
-      const reqNote = isStaticMode ? '' : noteText;
       const res = await fetch(
-        `/api/upi-qr?amount=${encodeURIComponent(reqAmount)}&pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}&note=${encodeURIComponent(reqNote)}`
+        `/api/upi-qr?amount=0&pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}&note=`
       );
       const data = await res.json();
       img.src = data.dataUrl;
       if (deepLinkEl && data.upiUri) deepLinkEl.href = buildGooglePayHref(data.upiUri);
-      caption.textContent = isStaticMode
-        ? `Scan QR & enter exact ${formatINR(total)} (including paise)`
-        : `Scan & Pay Exact ${formatINR(total)} • ${upiId}`;
+      caption.textContent = `Scan QR & enter exact ${formatINR(total)} (including paise)`;
     } catch {
       caption.textContent = `Pay ${formatINR(total)} to ${upiId}`;
     }
