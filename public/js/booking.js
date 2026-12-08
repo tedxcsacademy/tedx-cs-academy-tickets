@@ -523,6 +523,44 @@ window.BookingApp = (() => {
     saveBookingDraft();
   }
 
+  function isEmbeddedInAppBrowser() {
+    const ua = navigator.userAgent || '';
+    if (/Teams\/|FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|LinkedInApp|;\s*wv\)/i.test(ua)) {
+      return true;
+    }
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const isWebKit = /AppleWebKit/i.test(ua);
+    const hasSafari = /Safari/i.test(ua);
+    const isAltIosBrowser = /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    return Boolean(isIOS && isWebKit && !hasSafari && !isAltIosBrowser);
+  }
+
+  function setupInAppBrowserHint() {
+    const box = document.getElementById('inapp-browser-alert');
+    if (!box) return;
+    if (!isEmbeddedInAppBrowser()) {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = 'block';
+    const extBtn = document.getElementById('open-external-browser-btn');
+    const copyBtn = document.getElementById('copy-portal-link-btn');
+    const targetUrl = `${window.location.origin}/#book`;
+    if (extBtn) {
+      if (/Android/i.test(navigator.userAgent || '')) {
+        const cleanHostPath = targetUrl.replace(/^https?:\/\//i, '');
+        extBtn.href = `intent://${cleanHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
+        extBtn.style.display = 'inline-flex';
+      } else {
+        extBtn.style.display = 'none';
+      }
+    }
+    if (copyBtn && !copyBtn.dataset.bound) {
+      copyBtn.dataset.bound = '1';
+      copyBtn.addEventListener('click', () => copyText(targetUrl, 'Copied link — paste in Chrome or Safari'));
+    }
+  }
+
   function applyAuthState(user) {
     currentUser = user;
     SB.renderNavUserChip(user, 'nav-user-slot');
@@ -542,6 +580,7 @@ window.BookingApp = (() => {
       flow.style.display = 'none';
       document.getElementById('gate-brand-lockup').innerHTML = renderLockup(config?.event || {});
       document.getElementById('gate-google-btn-wrap').innerHTML = SB.renderGoogleButton('Continue with Google', 'booking-google-btn');
+      setupInAppBrowserHint();
       return;
     }
 
@@ -1880,9 +1919,19 @@ window.BookingApp = (() => {
     });
   }
 
+  function inferMimeFromExt(nameOrExt) {
+    const ext = String(nameOrExt || '').split('.').pop().toLowerCase();
+    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+    if (ext === 'webp') return 'image/webp';
+    if (ext === 'pdf') return 'application/pdf';
+    if (ext === 'png') return 'image/png';
+    return '';
+  }
+
   function handleScreenshotSelect(file) {
     const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
-    if (!allowed.includes(file.type)) {
+    const mime = file.type || inferMimeFromExt(file.name);
+    if (!allowed.includes(mime)) {
       toast('Only PNG, JPG, WEBP, or PDF files are allowed.');
       return;
     }
@@ -1897,7 +1946,7 @@ window.BookingApp = (() => {
     document.getElementById('screenshot-filename').textContent = `${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
 
     const previewImg = document.getElementById('screenshot-preview-img');
-    if (file.type.startsWith('image/')) {
+    if (mime.startsWith('image/')) {
       const reader = new FileReader();
       reader.onload = (ev) => {
         previewImg.src = ev.target.result;
@@ -2025,23 +2074,35 @@ window.BookingApp = (() => {
         }
       }
 
+      const bookingRef = `TEDX-BK-${SB.generateCode(6)}`;
+      const unitPrice = Number(tier.price);
+      const baseTotal = unitPrice * attendeesDraft.length;
+      const hasLockedSnapshot =
+        lockedBaseTotal === baseTotal && Number(lockedPaiseOffset) >= 1 && Number(lockedPayableAmount) > 0;
+      const lockedSnapshotAmount = hasLockedSnapshot ? Number(lockedPayableAmount) : null;
+      const lockedSnapshotPaise = hasLockedSnapshot ? Number(lockedPaiseOffset) : null;
+
       // 1. Upload payment screenshot to Supabase Storage (if provided)
       let screenshotPath = '';
       if (screenshotFile) {
         const ext = (screenshotFile.name.split('.').pop() || 'png').toLowerCase();
+        const uploadMime = screenshotFile.type || inferMimeFromExt(ext) || 'image/png';
         const objectPath = `screenshots/${currentUser.id}/${Date.now()}_${SB.generateCode(6)}.${ext}`;
         const { error: upErr } = await SB.client.storage
           .from(SB.STORAGE_BUCKET)
-          .upload(objectPath, screenshotFile, { upsert: false, contentType: screenshotFile.type });
+          .upload(objectPath, screenshotFile, { upsert: false, contentType: uploadMime });
         if (upErr) throw new Error(`Screenshot upload failed: ${upErr.message}`);
         const { data: pub } = SB.client.storage.from(SB.STORAGE_BUCKET).getPublicUrl(objectPath);
         screenshotPath = pub?.publicUrl || '';
       }
 
-      const bookingRef = `TEDX-BK-${SB.generateCode(6)}`;
-      const unitPrice = Number(tier.price);
-      const baseTotal = unitPrice * attendeesDraft.length;
-      const { amount: totalAmount, paise: usedPaise } = await assignUniquePaiseAmount(baseTotal, { keepExisting: true });
+      let totalAmount = lockedSnapshotAmount;
+      let usedPaise = lockedSnapshotPaise;
+      if (!totalAmount || !usedPaise) {
+        const assigned = await assignUniquePaiseAmount(baseTotal, { keepExisting: true });
+        totalAmount = assigned.amount;
+        usedPaise = assigned.paise;
+      }
       const utr = rawUtr || `PAISE-${String(usedPaise).padStart(2, '0')}-${bookingRef}`;
       const combinedNote = payNote
         ? `${payNote} • Exact Paid: ${formatINR(totalAmount)}`
