@@ -897,8 +897,10 @@ function normalizeSceeneOrderPayload(raw) {
   const rawAmt = Number(d.amount || d.total_amount || d.total || d.price || 0);
   const totalAmount = Number.isFinite(rawAmt) && rawAmt >= 0 ? Math.round(rawAmt * 100) / 100 : 0;
   const tierName = sanitizeText(d.tier_name || d.tier || d.ticket_name || d.pass_name || 'Early Bird Pass', 80);
+  const coupon = sanitizeText(d.coupon || '', 40);
+  const registeredAt = sanitizeText(d.registered_at || d.created_at || '', 40);
   const attendees = Array.isArray(d.attendees) ? d.attendees : [];
-  return { orderId, name, email, phone, quantity, totalAmount, tierName, attendees };
+  return { orderId, name, email, phone, quantity, totalAmount, tierName, coupon, registeredAt, attendees };
 }
 
 async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sourceTag = 'sceene-import') {
@@ -945,7 +947,12 @@ async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sou
     const bookingRef = `TEDX-SC-${generateCode(6)}`;
     const now = new Date().toISOString();
     const unitPrice = order.quantity > 0 ? Math.round((order.totalAmount / order.quantity) * 100) / 100 : order.totalAmount;
-    const tierId = order.tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
+    const lowerTier = order.tierName.toLowerCase();
+    const tierId = lowerTier.includes('early') ? 'early-bird' : lowerTier.includes('standard') ? 'standard' : 'early-bird';
+
+    const noteParts = [`Imported via ${sourceTag}`];
+    if (order.orderId) noteParts.push(`Order ${order.orderId}`);
+    if (order.coupon) noteParts.push(`Coupon ${order.coupon}`);
 
     const bkRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
       method: 'POST',
@@ -965,8 +972,8 @@ async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sou
         payment_method: 'SCEENE',
         payment_provider: 'SCEENE',
         utr_number: dedupeKey,
-        payment_date: now.slice(0, 16),
-        payment_note: `Imported via ${sourceTag}${order.orderId ? ` (Order ${order.orderId})` : ''}`,
+        payment_date: (order.registeredAt || now).slice(0, 16),
+        payment_note: noteParts.join(' • '),
         screenshot_path: '',
         status: 'VERIFIED',
         verified_by: sourceTag,

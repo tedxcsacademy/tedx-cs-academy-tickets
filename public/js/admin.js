@@ -726,7 +726,7 @@ window.AdminApp = (() => {
     let row = [];
     let cell = '';
     let inQuotes = false;
-    const src = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const src = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     for (let i = 0; i < src.length; i++) {
       const ch = src[i];
       if (inQuotes) {
@@ -763,9 +763,9 @@ window.AdminApp = (() => {
     const rows = parseCsvRows(trimmed);
     if (rows.length === 0) return [];
 
-    const firstLower = rows[0].map((c) => c.toLowerCase());
+    const firstLower = rows[0].map((c) => c.trim().toLowerCase());
     const looksLikeHeader = firstLower.some((c) =>
-      /(email|name|phone|mobile|order|ticket|qty|quantity|amount|total)/.test(c)
+      /(email|name|phone|mobile|order|ticket|qty|quantity|amount|total|registered)/.test(c)
     );
     const headers = looksLikeHeader ? firstLower : ['name', 'email', 'phone', 'quantity', 'amount', 'order_id', 'tier'];
     const dataRows = looksLikeHeader ? rows.slice(1) : rows;
@@ -773,30 +773,57 @@ window.AdminApp = (() => {
     const findCol = (patterns) => headers.findIndex((h) => patterns.some((p) => p.test(h)));
     const iOrder = findCol([/order.?id/, /^id$/, /reference/, /payment.?id/, /txn/]);
     const iName = findCol([/full.?name/, /buyer.?name/, /attendee/, /customer/, /^name$/]);
-    const iEmail = findCol([/email/, /e-mail/]);
+    const iEmail = findCol([/e-?mail/]);
     const iPhone = findCol([/phone/, /mobile/, /contact/, /whatsapp/]);
-    const iQty = findCol([/qty/, /quantity/, /tickets?/, /count/, /seats?/]);
-    const iAmt = findCol([/amount/, /total/, /price/, /paid/]);
-    const iTier = findCol([/tier/, /pass/, /ticket.?type/, /category/]);
+    const iStatus = findCol([/^status$/]);
+    const iQty = findCol([/^qty$/, /^quantity$/, /^seats?$/, /tickets?.?count/]);
+    const iAmt = findCol([/amount.?paid/, /total.?amount/, /^amount$/, /^total$/, /^price$/, /^paid$/]);
+    const iTier = findCol([/^ticket$/, /tier/, /pass/, /ticket.?type/]);
+    const iRegAt = findCol([/registered.?at/, /created.?at/, /timestamp/]);
+    const iCoupon = findCol([/coupon/, /promo/]);
+    const iBookedBy = findCol([/booked.?by/]);
+
+    const seenKeys = new Map();
 
     return dataRows
       .map((cols) => {
-        const get = (idx, fallbackIdx) => (idx >= 0 ? cols[idx] || '' : fallbackIdx >= 0 ? cols[fallbackIdx] || '' : '');
+        const get = (idx, fallbackIdx = -1) => (idx >= 0 ? cols[idx] || '' : fallbackIdx >= 0 && !looksLikeHeader ? cols[fallbackIdx] || '' : '');
         const email = get(iEmail, 1).trim().toLowerCase();
         const name = get(iName, 0).trim() || 'Sceene Attendee';
         const phone = get(iPhone, 2).trim();
+        const status = get(iStatus).trim();
         const qtyRaw = Number(String(get(iQty, 3) || '1').replace(/[^0-9.]/g, '')) || 1;
         const amtRaw = Number(String(get(iAmt, 4) || '0').replace(/[^0-9.]/g, '')) || 0;
-        const orderId = get(iOrder, 5).trim();
+        let orderId = get(iOrder, 5).trim();
         const tierName = get(iTier, 6).trim() || 'Early Bird Pass';
+        const registeredAt = get(iRegAt).trim();
+        const coupon = get(iCoupon).trim();
+        const bookedBy = get(iBookedBy).trim();
+
+        if (!orderId) {
+          const tsSlug = (registeredAt || 'na').replace(/[^0-9]/g, '').slice(0, 14) || 'na';
+          const whoSlug = (email || phone || name).replace(/[^a-zA-Z0-9]/g, '').slice(0, 14).toLowerCase();
+          const baseKey = `${tsSlug}-${whoSlug}`;
+          const occ = (seenKeys.get(baseKey) || 0) + 1;
+          seenKeys.set(baseKey, occ);
+          orderId = occ > 1 ? `${baseKey}-${occ}` : baseKey;
+        }
+
+        const isCancelled = Boolean(status && /(cancel|refund|declin|reject|void|fail)/i.test(status));
+
         return {
           order_id: orderId,
           name,
           email,
           phone,
+          status: status || 'Going',
+          isCancelled,
           quantity: Math.max(1, Math.min(5, Math.round(qtyRaw))),
           amount: amtRaw,
-          tier_name: tierName
+          tier_name: tierName,
+          registered_at: registeredAt,
+          coupon,
+          booked_by: bookedBy
         };
       })
       .filter((o) => o.email || o.phone);
@@ -807,13 +834,13 @@ window.AdminApp = (() => {
     document.getElementById('modal-title').textContent = 'Import Sceene Orders → Issue Branded TEDx E-Tickets';
     document.getElementById('modal-body').innerHTML = `
       <p style="font-size:0.86rem;color:var(--text-secondary);margin-top:0;line-height:1.5;">
-        Upload the exported <strong>Orders CSV</strong> from your Sceene Organizer Dashboard (or paste rows below). Each order automatically creates a <strong>VERIFIED</strong> booking &amp; <code>TEDXCSA-26-XXXXXX</code> E-Tickets, unlocks <code>/ticket</code>, and emails the official TEDx PNG pass.
+        Upload the exported <strong>Guests / Orders CSV</strong> from your Sceene Organizer Dashboard (or paste rows below). Supports Sceene's exact CSV columns (<code>Name, Email, Phone, Status, Ticket, Registered At, Amount Paid (INR), Coupon...</code>) and skips duplicates automatically.
       </p>
       <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <input type="file" id="sceene-csv-file" accept=".csv,.txt,text/csv" class="input" style="max-width:300px;padding:7px;" />
         <span style="font-size:0.76rem;color:var(--text-muted);">Webhook URL: <code>https://tedxcsacademy.com/api/webhooks/sceene</code></span>
       </div>
-      <textarea id="sceene-csv-input" class="textarea" rows="6" placeholder="Name, Email, Phone, Quantity, Amount, Order ID&#10;Ramesh K, ramesh@gmail.com, 9876543210, 1, 1199, SCN-1042"></textarea>
+      <textarea id="sceene-csv-input" class="textarea" rows="6" placeholder="Paste Sceene Guests CSV here or choose the .csv file above..."></textarea>
       <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
         <button type="button" class="btn btn-primary" onclick="window.AdminApp.previewSceeneImport()">Preview Orders</button>
         <button type="button" class="btn btn-secondary" onclick="window.AdminApp.closeModal()">Close</button>
@@ -841,9 +868,10 @@ window.AdminApp = (() => {
     const raw = document.getElementById('sceene-csv-input')?.value || '';
     const outEl = document.getElementById('sceene-import-results');
     const orders = parseSceeneOrdersInput(raw);
-    parsedSceeneOrders = orders;
+    const activeOrders = orders.filter((o) => !o.isCancelled);
+    parsedSceeneOrders = activeOrders;
     if (orders.length === 0) {
-      outEl.innerHTML = `<div style="color:var(--crimson);font-size:0.86rem;">No valid orders found. Include at least Name, Email, Phone, Quantity, Amount.</div>`;
+      outEl.innerHTML = `<div style="color:var(--crimson);font-size:0.86rem;">No valid orders found. Make sure Email or Phone is present in the CSV.</div>`;
       return;
     }
 
@@ -854,19 +882,37 @@ window.AdminApp = (() => {
           ? `sceene-${o.order_id.toLowerCase()}`
           : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
         const isDup = existingUtrs.has(dedupeKey);
+        const statusPill = o.isCancelled
+          ? `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`
+          : isDup
+            ? '<span class="status-pill status-REJECTED">Already Imported</span>'
+            : '<span class="status-pill status-VERIFIED">Ready</span>';
+        const metaExtra = [
+          o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
+          o.booked_by ? `By: ${escapeHtml(o.booked_by)}` : ''
+        ]
+          .filter(Boolean)
+          .join(' • ');
         return `
           <tr>
             <td><strong>${escapeHtml(o.name)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.email || o.phone)}</span></td>
-            <td>${o.quantity}× ${escapeHtml(o.tier_name)}</td>
+            <td>${o.quantity}× ${escapeHtml(o.tier_name)}${metaExtra ? `<br/><span style="font-size:0.72rem;color:#fbbf24;">${metaExtra}</span>` : ''}</td>
             <td style="font-family:var(--font-mono);">${formatINR(o.amount)}</td>
-            <td>${isDup ? '<span class="status-pill status-REJECTED">Already Imported</span>' : '<span class="status-pill status-VERIFIED">Ready</span>'}</td>
+            <td>${statusPill}</td>
           </tr>
         `;
       })
       .join('');
 
+    const readyCount = activeOrders.filter((o) => {
+      const k = o.order_id
+        ? `sceene-${o.order_id.toLowerCase()}`
+        : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
+      return !existingUtrs.has(k);
+    }).length;
+
     outEl.innerHTML = `
-      <div style="font-weight:700;font-size:0.86rem;margin-bottom:8px;color:#6ee7b7;">Parsed ${orders.length} order(s):</div>
+      <div style="font-weight:700;font-size:0.86rem;margin-bottom:8px;color:#6ee7b7;">Parsed ${orders.length} row(s) (${readyCount} new ready to issue):</div>
       <div class="table-wrap" style="max-height:240px;overflow:auto;">
         <table class="data-table">
           <thead><tr><th>Buyer</th><th>Pass</th><th>Amount</th><th>Status</th></tr></thead>
@@ -874,7 +920,7 @@ window.AdminApp = (() => {
         </table>
       </div>
       <div style="margin-top:12px;">
-        <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()">
+        <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${activeOrders.length === 0 ? 'disabled' : ''}>
           ✓ Issue Verified TEDx E-Tickets &amp; Send Emails
         </button>
       </div>
