@@ -31,7 +31,7 @@ const DEFAULT_CONFIG = {
     upiId: 'kratheesh2021-1@okaxis',
     customQrPath: '',
     instructions:
-      'Scan the UPI QR code or tap Pay via Google Pay to transfer the exact amount shown (including the unique paise). Those unique paise identify your booking automatically — UTR entry is optional.'
+      'Copy the Exact Amount (including the unique paise) and scan the QR code or open Google Pay / any UPI app. Entering the exact paise verifies your booking automatically — UTR entry is optional.'
   },
   tiers: [
     {

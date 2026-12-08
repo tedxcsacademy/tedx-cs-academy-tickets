@@ -571,13 +571,13 @@
                 <div style="text-align:center;">
                   <div style="display:inline-flex;gap:6px;margin-bottom:4px;flex-wrap:wrap;justify-content:center;" id="qr-mode-switch">
                     <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-custom" onclick="window.BookingApp.setQrMode('custom')" style="display:none;">Official Bank QR</button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-dynamic" onclick="window.BookingApp.setQrMode('dynamic')">Exact-Amount QR</button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-static" onclick="window.BookingApp.setQrMode('static')">Direct QR (Type Amount)</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-qr-static" onclick="window.BookingApp.setQrMode('static')">Scan &amp; Pay QR (Recommended)</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-dynamic" onclick="window.BookingApp.setQrMode('dynamic')">Auto-Fill QR</button>
                   </div>
                   <div>
                     <div class="qr-frame" id="qr-frame-box">
                       <img id="payment-qr-img" src="" alt="TEDx CS Academy Payment QR Code" />
-                      <span style="font-size:0.75rem;font-weight:800;color:#111;" id="qr-caption">Scan with GPay / PhonePe / Paytm / BHIM</span>
+                      <span style="font-size:0.75rem;font-weight:800;color:#111;" id="qr-caption">Scan QR &amp; pay the exact amount with paise</span>
                       <div class="qr-expired-overlay" id="qr-expired-overlay">
                         <span class="status-pill status-REJECTED">✕ Payment Cancelled</span>
                         <div style="font-weight:800;font-size:1rem;color:#ffffff;">15:00 Timer Expired</div>
@@ -590,11 +590,20 @@
                       </div>
                     </div>
                   </div>
-                  <div style="margin-top:10px;">
-                    <a id="upi-deep-link" href="#" class="btn btn-primary btn-sm" style="width:100%;max-width:300px;">Pay Exact Amount via Google Pay →</a>
-                    <div style="margin-top:8px;font-size:0.74rem;line-height:1.45;color:var(--text-muted);max-width:330px;margin-left:auto;margin-right:auto;">
-                      If Google Pay shows a &ldquo;bank limit&rdquo; error on link tap, open GPay → <strong>Pay UPI ID</strong>, copy the UPI ID &amp; Exact Amount below, and pay directly.
+                  <div style="margin:10px auto 0;max-width:340px;padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.34);text-align:left;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                      <div>
+                        <div style="font-size:0.7rem;font-weight:800;letter-spacing:0.06em;color:#34d399;text-transform:uppercase;">Pay This Exact Amount (With Paise)</div>
+                        <div id="pay-copy-amount-val" style="font-family:var(--font-mono);font-size:1.38rem;font-weight:900;color:#ffffff;margin-top:2px;">₹0.00</div>
+                      </div>
+                      <button type="button" class="btn btn-success btn-sm" onclick="window.BookingApp.copyExactAmount()">Copy Amount</button>
                     </div>
+                    <div style="margin-top:6px;font-size:0.74rem;line-height:1.45;color:#cbd5e1;">
+                      <strong>Important:</strong> Type this exact amount <strong>including paise</strong> when paying in Google Pay / PhonePe / Paytm — the unique paise is used to automatically verify your ticket.
+                    </div>
+                  </div>
+                  <div style="margin-top:10px;">
+                    <a id="upi-deep-link" href="#" class="btn btn-primary btn-sm" style="width:100%;max-width:340px;">Open Google Pay →</a>
                   </div>
                 </div>
 

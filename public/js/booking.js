@@ -1074,10 +1074,13 @@ window.BookingApp = (() => {
   }
 
   function updatePaiseBadgeDisplay(paise, baseTotal, payable) {
+    const formatted = Number(payable || 0).toFixed(2);
     const amtEl = document.getElementById('pay-amount-display');
     if (amtEl) amtEl.textContent = formatINR(payable);
     const copyAmtEl = document.getElementById('bk-exact-amount');
-    if (copyAmtEl) copyAmtEl.textContent = Number(payable || 0).toFixed(2);
+    if (copyAmtEl) copyAmtEl.textContent = formatted;
+    const heroCopyEl = document.getElementById('pay-copy-amount-val');
+    if (heroCopyEl) heroCopyEl.textContent = `₹${formatted}`;
 
     const paiseBadge = document.getElementById('pay-paise-badge');
     if (paiseBadge && !paymentSessionExpired) {
@@ -1261,7 +1264,7 @@ window.BookingApp = (() => {
       qrMode = 'custom';
     } else {
       customBtn.style.display = 'none';
-      qrMode = 'dynamic';
+      qrMode = 'static';
     }
     await updateQrDisplay(payable);
   }
@@ -1311,6 +1314,8 @@ window.BookingApp = (() => {
     const upiQuery = baseParts.join('&');
     const copyAmtEl = document.getElementById('bk-exact-amount');
     if (copyAmtEl) copyAmtEl.textContent = Number(total).toFixed(2);
+    const heroCopyEl = document.getElementById('pay-copy-amount-val');
+    if (heroCopyEl) heroCopyEl.textContent = `₹${Number(total).toFixed(2)}`;
 
     const buildGooglePayHref = (rawUpiUri) => {
       const qs = String(rawUpiUri || '').split('?')[1] || upiQuery;
@@ -1331,7 +1336,7 @@ window.BookingApp = (() => {
 
     if (qrMode === 'custom' && bank.customQrUrl) {
       img.src = bank.customQrUrl;
-      caption.textContent = `Official Bank QR • Pay exact ${formatINR(total)}`;
+      caption.textContent = `Official Bank QR • Enter exact ${formatINR(total)}`;
       return;
     }
 
@@ -1345,7 +1350,7 @@ window.BookingApp = (() => {
       img.src = data.dataUrl;
       if (deepLinkEl && data.upiUri) deepLinkEl.href = buildGooglePayHref(data.upiUri);
       caption.textContent = isStaticMode
-        ? `Direct QR • Scan & enter ${formatINR(total)} manually`
+        ? `Scan QR & enter exact ${formatINR(total)} (including paise)`
         : `Scan & Pay Exact ${formatINR(total)} • ${upiId}`;
     } catch {
       caption.textContent = `Pay ${formatINR(total)} to ${upiId}`;
