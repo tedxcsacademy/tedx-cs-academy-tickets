@@ -1204,6 +1204,58 @@ body.intro-ready .hero-stagger.d2 {
   border: 1px solid var(--border-subtle);
 }
 
+.qr-save-btn {
+  margin-top: 2px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.qr-save-btn:hover {
+  background: #e2e8f0;
+}
+
+.gpay-manual-guide {
+  width: 100%;
+  max-width: 380px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.gpay-manual-guide strong {
+  color: #ffffff;
+}
+
+.gpay-manual-guide ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.gpay-manual-guide li + li {
+  margin-top: 4px;
+}
+
+.gpay-manual-guide code {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
 .step-tab {
   display: flex;
   align-items: center;

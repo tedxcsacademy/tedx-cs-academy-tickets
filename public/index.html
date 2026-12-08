@@ -609,6 +609,7 @@
                   <div class="qr-frame" id="qr-frame-box">
                     <img id="payment-qr-img" src="" alt="TEDx CS Academy Payment QR Code" />
                     <span style="font-size:0.75rem;font-weight:800;color:#111;text-align:center;" id="qr-caption">Scan QR &amp; pay the exact amount with paise</span>
+                    <button type="button" class="qr-save-btn" id="qr-save-btn" onclick="window.BookingApp.downloadQrImage()">⬇ Save QR Image</button>
                     <div class="qr-expired-overlay" id="qr-expired-overlay">
                       <span class="status-pill status-REJECTED">✕ Payment Cancelled</span>
                       <div style="font-weight:800;font-size:1rem;color:#ffffff;">15:00 Timer Expired</div>
@@ -632,9 +633,9 @@
                       <strong>Important:</strong> Type this exact amount <strong>including paise</strong> when paying in Google Pay / PhonePe / Paytm — the unique paise is used to automatically verify your ticket.
                     </div>
                   </div>
-                  <a id="upi-deep-link" href="#" class="btn btn-gpay pay-gpay-btn">
+                  <button type="button" id="upi-deep-link" class="btn btn-gpay pay-gpay-btn" onclick="window.BookingApp.copyUpiAndOpenGpay()">
                     <span class="gpay-btn-main">
-                      <span class="gpay-label" id="gpay-btn-label">Open with</span>
+                      <span class="gpay-label" id="gpay-btn-label">Copy UPI ID &amp; Open</span>
                       <span class="gpay-logo-lockup" aria-label="Google Pay">
                         <svg class="gpay-mark" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                           <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -645,8 +646,16 @@
                         <span class="gpay-wordmark">Pay</span>
                       </span>
                     </span>
-                    <span class="gpay-amt-pill" id="gpay-btn-amount">₹0.00</span>
-                  </a>
+                    <span class="gpay-amt-pill" id="gpay-btn-amount">Enter ₹0.00</span>
+                  </button>
+                  <div class="gpay-manual-guide" id="gpay-manual-guide">
+                    <strong>How to pay from the same phone without UPI link errors:</strong>
+                    <ol>
+                      <li>Tap <strong>Copy UPI ID &amp; Open GPay</strong> above (copies <code id="guide-upi-id">kratheesh2021-1@okaxis</code>).</li>
+                      <li>Inside Google Pay, tap <strong>Pay UPI ID or number</strong> (or <strong>Bank transfer</strong>), paste the UPI ID, and type exact <strong id="guide-exact-amt">₹0.00</strong>.</li>
+                      <li><em>Buying 1 ticket on another screen?</em> Scan the QR directly with your GPay camera (or save QR &amp; upload from gallery for amounts ≤ ₹2,000).</li>
+                    </ol>
+                  </div>
                 </div>
 
                 <div class="bank-details-list">

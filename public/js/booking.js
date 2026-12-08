@@ -1424,13 +1424,15 @@ window.BookingApp = (() => {
       deepLink.style.opacity = paymentSessionExpired ? '0.45' : '1';
       if (paymentSessionExpired) {
         deepLink.setAttribute('aria-disabled', 'true');
+        deepLink.disabled = true;
         if (lblEl) lblEl.textContent = 'QR Expired — Click Generate New QR';
         if (amtPill) amtPill.style.display = 'none';
         if (gpayLockup) gpayLockup.style.display = 'none';
       } else {
         deepLink.removeAttribute('aria-disabled');
+        deepLink.disabled = false;
         if (lblEl && lblEl.textContent.startsWith('QR Expired')) {
-          lblEl.textContent = 'Open with';
+          lblEl.textContent = 'Copy UPI ID & Open';
         }
         if (amtPill) amtPill.style.display = '';
         if (gpayLockup) gpayLockup.style.display = '';
@@ -1843,23 +1845,16 @@ window.BookingApp = (() => {
     if (copyAmtEl) copyAmtEl.textContent = Number(total).toFixed(2);
     const heroCopyEl = document.getElementById('pay-copy-amount-val');
     if (heroCopyEl) heroCopyEl.textContent = `₹${Number(total).toFixed(2)}`;
+    const guideUpiEl = document.getElementById('guide-upi-id');
+    if (guideUpiEl) guideUpiEl.textContent = upiId;
+    const guideAmtEl = document.getElementById('guide-exact-amt');
+    if (guideAmtEl) guideAmtEl.textContent = `₹${Number(total).toFixed(2)}`;
 
-    const buildGooglePayHref = (rawUpiUri) => {
-      const qs = String(rawUpiUri || '').split('?')[1] || upiQuery;
-      const tezUri = `tez://upi/pay?${qs}`;
-      if (/Android/i.test(navigator.userAgent || '')) {
-        return `intent://pay?${qs}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;S.browser_fallback_url=${encodeURIComponent(tezUri)};end`;
-      }
-      return tezUri;
-    };
-
-    const fallbackUpiUri = `upi://pay?${upiQuery}`;
     if (deepLinkEl) {
-      deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
       const lblEl = document.getElementById('gpay-btn-label');
       const gpayAmtEl = document.getElementById('gpay-btn-amount');
-      if (lblEl) lblEl.textContent = 'Open with';
-      if (gpayAmtEl) gpayAmtEl.textContent = `Enter ${formatINR(total)}`;
+      if (lblEl) lblEl.textContent = 'Copy UPI ID & Open';
+      if (gpayAmtEl) gpayAmtEl.textContent = `Enter ₹${Number(total).toFixed(2)}`;
     }
 
     if (qrMode === 'custom' && bank.customQrUrl) {
@@ -1874,11 +1869,69 @@ window.BookingApp = (() => {
       );
       const data = await res.json();
       img.src = data.dataUrl;
-      if (deepLinkEl && data.upiUri) deepLinkEl.href = buildGooglePayHref(data.upiUri);
       caption.textContent = `Scan QR & enter exact ${formatINR(total)} (including paise)`;
     } catch {
       caption.textContent = `Pay ${formatINR(total)} to ${upiId}`;
     }
+  }
+
+  function copyUpiAndOpenGpay() {
+    if (paymentSessionExpired) {
+      toast('Payment expired — click "Generate New QR" first.');
+      return;
+    }
+    const bank = config?.bank || {};
+    const upiId = bank.upiId || 'kratheesh2021-1@okaxis';
+    const amtTxt = lockedPayableAmount ? `₹${Number(lockedPayableAmount).toFixed(2)}` : '';
+    copyText(
+      upiId,
+      `UPI ID copied (${upiId})! In Google Pay tap "Pay UPI ID" & enter ${amtTxt || 'the exact amount'}`
+    );
+
+    const ua = navigator.userAgent || '';
+    // Open Google Pay app directly WITHOUT a upi://pay payment-intent URL
+    // (NPCI / Google Pay blocks web-initiated upi://pay intents on personal @okaxis VPAs)
+    if (/Android/i.test(ua)) {
+      window.location.href =
+        'intent://#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end';
+    } else if (/iPhone|iPad|iPod/i.test(ua)) {
+      window.location.href = 'tez://';
+    }
+  }
+
+  function downloadQrImage() {
+    const img = document.getElementById('payment-qr-img');
+    if (!img || !img.src) {
+      toast('QR code is still loading.');
+      return;
+    }
+    const filename = `tedx-payment-qr-${lockedPayableAmount ? Number(lockedPayableAmount).toFixed(2) : 'upi'}.png`;
+    const triggerDownload = (href) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('QR saved! In Google Pay tap "Scan any QR" → "Upload from gallery" (for ≤ ₹2,000).', 'success');
+    };
+
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 640;
+      const ctx = canvas.getContext('2d');
+      if (ctx && img.complete && img.naturalWidth > 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 640, 640);
+        ctx.drawImage(img, 48, 48, 544, 544);
+        triggerDownload(canvas.toDataURL('image/png'));
+        return;
+      }
+    } catch {
+      // Fallback if external custom QR URL blocks canvas read
+    }
+    triggerDownload(img.src);
   }
 
   function copyBankField(field) {
@@ -2371,6 +2424,8 @@ window.BookingApp = (() => {
     restartPaymentSession,
     copyBankField,
     copyExactAmount,
+    copyUpiAndOpenGpay,
+    downloadQrImage,
     submitBooking,
     resetBooking
   };
