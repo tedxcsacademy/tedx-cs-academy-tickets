@@ -168,6 +168,8 @@ window.BookingApp = (() => {
   async function restoreBookingDraftOnLogin(user) {
     await refreshAccountTicketCount(user);
     if (!currentUser || currentUser.id !== user.id) return;
+    const shell = document.getElementById('booking-shell');
+    if (shell && shell.style.display === 'none') return;
     const draft = readBookingDraft(user.id);
     if (!draft) return;
 
@@ -773,7 +775,7 @@ window.BookingApp = (() => {
             : '';
         const statusColor =
           st.state === 'OPEN' ? 'var(--green)' : st.state === 'UPCOMING' ? 'var(--amber)' : 'var(--crimson)';
-        const rightLabel = !st.open ? (st.state === 'UPCOMING' ? 'Coming Soon' : 'Unavailable') : isSel ? '✓ Selected' : 'Select →';
+        const rightLabel = !st.open ? (st.state === 'UPCOMING' ? 'Coming Soon' : 'Unavailable') : 'Register →';
         return `
           <div class="tier-card ${isSel ? 'selected' : ''}" style="${st.open ? '' : 'opacity:0.78;'}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
             <span class="tier-badge">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
@@ -812,7 +814,8 @@ window.BookingApp = (() => {
     updateStep1Summary();
     saveBookingDraft();
     if (scrollToBooking) {
-      document.getElementById('book').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const targetEl = document.getElementById('sceene-register-card') || document.getElementById('book');
+      if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
 
