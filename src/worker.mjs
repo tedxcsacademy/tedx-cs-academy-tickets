@@ -207,7 +207,7 @@ function generateQrDataUrl(text) {
   const qr = qrcode(0, 'M');
   qr.addData(text);
   qr.make();
-  const svgTag = qr.createSvgTag({ cellSize: 6, margin: 2 });
+  const svgTag = qr.createSvgTag({ cellSize: 6, margin: 4 });
   const encoded = btoa(unescape(encodeURIComponent(svgTag)));
   return `data:image/svg+xml;base64,${encoded}`;
 }
@@ -1337,14 +1337,19 @@ export default {
         const reqPa = sanitizeText(url.searchParams.get('pa') || '', 120);
         const pa = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(reqPa) ? reqPa : bank.upiId || 'kratheesh2021-1@okaxis';
         const pn = sanitizeText(url.searchParams.get('pn') || bank.accountName || 'TEDx CS Academy Coimbatore Youth', 80);
-        const note = sanitizeText(url.searchParams.get('note') || `${event.brandMain}${event.brandSup} ${event.chapterLine1} Youth`, 60);
+        const rawNote = url.searchParams.has('note')
+          ? sanitizeText(url.searchParams.get('note') || '', 60)
+          : amount > 0
+          ? sanitizeText(`${event.brandMain}${event.brandSup} ${event.chapterLine1} Youth`, 60)
+          : '';
+        const note = rawNote.replace(/[^a-zA-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
         const queryParts = [
           `pa=${encodeURIComponent(pa)}`,
           `pn=${encodeURIComponent(pn)}`,
           'cu=INR'
         ];
-        if (note) queryParts.push(`tn=${encodeURIComponent(note)}`);
+        if (note && amount > 0) queryParts.push(`tn=${encodeURIComponent(note)}`);
         if (amount > 0) queryParts.push(`am=${encodeURIComponent(amount.toFixed(2))}`);
         const upiUri = `upi://pay?${queryParts.join('&')}`;
         const dataUrl = generateQrDataUrl(upiUri);

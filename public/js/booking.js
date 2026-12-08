@@ -1284,6 +1284,7 @@ window.BookingApp = (() => {
     const caption = document.getElementById('qr-caption');
     const btnCustom = document.getElementById('btn-qr-custom');
     const btnDyn = document.getElementById('btn-qr-dynamic');
+    const btnStatic = document.getElementById('btn-qr-static');
     const deepLinkEl = document.getElementById('upi-deep-link');
     const upiId = bank.upiId || 'kratheesh2021-1@okaxis';
 
@@ -1291,14 +1292,23 @@ window.BookingApp = (() => {
     btnCustom.classList.toggle('btn-secondary', qrMode !== 'custom');
     btnDyn.classList.toggle('btn-primary', qrMode === 'dynamic');
     btnDyn.classList.toggle('btn-secondary', qrMode !== 'dynamic');
+    if (btnStatic) {
+      btnStatic.classList.toggle('btn-primary', qrMode === 'static');
+      btnStatic.classList.toggle('btn-secondary', qrMode !== 'static');
+    }
 
-    const upiQuery = [
+    const isStaticMode = qrMode === 'static';
+    const noteText = `TEDx CSA Youth ${quantity}x`;
+    const baseParts = [
       `pa=${encodeURIComponent(upiId)}`,
       `pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}`,
-      'cu=INR',
-      `tn=${encodeURIComponent(`TEDx CSA Youth ${quantity}x`)}`,
-      `am=${encodeURIComponent(Number(total).toFixed(2))}`
-    ].join('&');
+      'cu=INR'
+    ];
+    if (!isStaticMode) {
+      baseParts.push(`tn=${encodeURIComponent(noteText)}`);
+      baseParts.push(`am=${encodeURIComponent(Number(total).toFixed(2))}`);
+    }
+    const upiQuery = baseParts.join('&');
     const copyAmtEl = document.getElementById('bk-exact-amount');
     if (copyAmtEl) copyAmtEl.textContent = Number(total).toFixed(2);
 
@@ -1314,7 +1324,9 @@ window.BookingApp = (() => {
     const fallbackUpiUri = `upi://pay?${upiQuery}`;
     if (deepLinkEl) {
       deepLinkEl.href = buildGooglePayHref(fallbackUpiUri);
-      deepLinkEl.textContent = `Pay ${formatINR(total)} via Google Pay →`;
+      deepLinkEl.textContent = isStaticMode
+        ? `Open Google Pay (Enter ${formatINR(total)}) →`
+        : `Pay ${formatINR(total)} via Google Pay →`;
     }
 
     if (qrMode === 'custom' && bank.customQrUrl) {
@@ -1324,14 +1336,17 @@ window.BookingApp = (() => {
     }
 
     try {
-      const note = `TEDx CSA Youth ${quantity}x ${getSelectedTier()?.id || 'pass'}`;
+      const reqAmount = isStaticMode ? '0' : Number(total).toFixed(2);
+      const reqNote = isStaticMode ? '' : noteText;
       const res = await fetch(
-        `/api/upi-qr?amount=${encodeURIComponent(Number(total).toFixed(2))}&pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}&note=${encodeURIComponent(note)}`
+        `/api/upi-qr?amount=${encodeURIComponent(reqAmount)}&pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(bank.accountName || 'TEDx CS Academy Coimbatore Youth')}&note=${encodeURIComponent(reqNote)}`
       );
       const data = await res.json();
       img.src = data.dataUrl;
       if (deepLinkEl && data.upiUri) deepLinkEl.href = buildGooglePayHref(data.upiUri);
-      caption.textContent = `Scan & Pay Exact ${formatINR(total)} • ${upiId}`;
+      caption.textContent = isStaticMode
+        ? `Direct QR • Scan & enter ${formatINR(total)} manually`
+        : `Scan & Pay Exact ${formatINR(total)} • ${upiId}`;
     } catch {
       caption.textContent = `Pay ${formatINR(total)} to ${upiId}`;
     }

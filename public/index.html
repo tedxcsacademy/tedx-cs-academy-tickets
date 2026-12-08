@@ -572,9 +572,10 @@
                 <p style="font-size:0.86rem;color:var(--text-secondary);margin:12px 0;" id="pay-instructions"></p>
 
                 <div style="text-align:center;">
-                  <div style="display:inline-flex;gap:6px;margin-bottom:4px;" id="qr-mode-switch">
+                  <div style="display:inline-flex;gap:6px;margin-bottom:4px;flex-wrap:wrap;justify-content:center;" id="qr-mode-switch">
                     <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-custom" onclick="window.BookingApp.setQrMode('custom')" style="display:none;">Official Bank QR</button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-dynamic" onclick="window.BookingApp.setQrMode('dynamic')">UPI Exact-Amount QR</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-dynamic" onclick="window.BookingApp.setQrMode('dynamic')">Exact-Amount QR</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-static" onclick="window.BookingApp.setQrMode('static')">Direct QR (Type Amount)</button>
                   </div>
                   <div>
                     <div class="qr-frame" id="qr-frame-box">
