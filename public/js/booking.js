@@ -368,7 +368,20 @@ window.BookingApp = (() => {
       for (const id of ['pay-utr', 'pay-date', 'pay-note']) {
         const el = document.getElementById(id);
         if (el) {
-          el.addEventListener('input', () => saveBookingDraft());
+          el.addEventListener('input', () => {
+            if (id === 'pay-note') {
+              const trimmed = el.value.trim();
+              if (trimmed.length >= 2) {
+                el.classList.remove('is-invalid');
+                const noteErrEl = document.getElementById('err-pay-note');
+                if (noteErrEl) {
+                  noteErrEl.textContent = 'Required so organizers can match your UPI transfer if needed';
+                  noteErrEl.className = 'field-msg';
+                }
+              }
+            }
+            saveBookingDraft();
+          });
           el.addEventListener('change', () => saveBookingDraft());
         }
       }
@@ -1940,7 +1953,26 @@ window.BookingApp = (() => {
     const rawUtr = (utrEl?.value || '').trim().replace(/\s+/g, '').toUpperCase();
     const method = document.getElementById('pay-method').value;
     const payDate = document.getElementById('pay-date').value;
-    const payNote = document.getElementById('pay-note').value.trim();
+    const noteEl = document.getElementById('pay-note');
+    const payNote = (noteEl?.value || '').trim();
+    const noteErrEl = document.getElementById('err-pay-note');
+
+    if (payNote.length < 2) {
+      noteEl?.classList.add('is-invalid');
+      if (noteErrEl) {
+        noteErrEl.textContent = 'Please enter the sender name (name on the GPay / UPI account used to pay).';
+        noteErrEl.className = 'field-msg is-error';
+      }
+      toast('Please enter the Sender Name before submitting.');
+      noteEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      noteEl?.focus();
+      return;
+    }
+    noteEl?.classList.remove('is-invalid');
+    if (noteErrEl) {
+      noteErrEl.textContent = 'Required so organizers can match your UPI transfer if needed';
+      noteErrEl.className = 'field-msg';
+    }
 
     if (rawUtr && !/^[A-Z0-9\-/]{6,40}$/.test(rawUtr)) {
       utrEl?.classList.add('is-invalid');

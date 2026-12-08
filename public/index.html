@@ -686,10 +686,16 @@
                 <span class="tier-badge" style="margin:0 0 12px;">STEP B • CONFIRM PAYMENT</span>
                 <h3 style="margin:0 0 6px;font-size:1.15rem;font-weight:800;">Complete Your Registration</h3>
                 <p style="margin:0 0 18px;font-size:0.84rem;color:var(--text-secondary);">
-                  Once you transfer the exact amount shown (including paise), click confirm below — no UTR entry required! You can optionally attach a UTR or screenshot for faster manual review.
+                  Once you transfer the exact amount shown (including paise), enter the payment sender's name below and click confirm — no UTR entry required! You can optionally attach a UTR or screenshot for faster verification.
                 </p>
 
                 <div class="form-grid">
+                  <div class="field col-span-full">
+                    <label for="pay-note">Sender Name (Name on GPay / UPI Account) <span class="req">*</span></label>
+                    <input id="pay-note" class="input" required placeholder="e.g. Ramesh K (or Paid from father's GPay — Ramesh)" maxlength="200" />
+                    <div class="field-msg" id="err-pay-note">Required so organizers can match your UPI transfer if needed</div>
+                  </div>
+
                   <div class="field col-span-full">
                     <label for="pay-method">Payment Method <span class="req">*</span></label>
                     <select id="pay-method" class="select">
@@ -720,11 +726,6 @@
                         <div id="screenshot-filename" style="font-size:0.8rem;color:var(--green);font-weight:700;"></div>
                       </div>
                     </div>
-                  </div>
-
-                  <div class="field col-span-full">
-                    <label for="pay-note">Sender Name / Remarks (Optional)</label>
-                    <input id="pay-note" class="input" placeholder="e.g. Paid from father's GPay account (Ramesh K)" maxlength="200" />
                   </div>
                 </div>
 
