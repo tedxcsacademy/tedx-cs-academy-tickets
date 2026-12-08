@@ -814,6 +814,11 @@ window.BookingApp = (() => {
     updateStep1Summary();
     saveBookingDraft();
     if (scrollToBooking) {
+      const shell = document.getElementById('booking-shell');
+      if (shell && shell.style.display === 'none') {
+        window.location.href = 'https://sceene.in/tedx-cs-academy-tickets';
+        return;
+      }
       const targetEl = document.getElementById('sceene-register-card') || document.getElementById('book');
       if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
