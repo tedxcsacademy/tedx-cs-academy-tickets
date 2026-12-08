@@ -1430,14 +1430,14 @@ window.BookingApp = (() => {
     const { secsLeft, clock } = formatCountdownClock(msLeft);
     const totalSecs = Math.round(HOLD_DURATION_MS / 1000);
     const pct = Math.max(0, Math.min(100, (secsLeft / totalSecs) * 100));
-    const isWarning = secsLeft > 0 && secsLeft <= 180;
+    const isWarning = secsLeft > 0 && secsLeft <= 300;
 
     card.classList.remove('is-expired');
     card.classList.toggle('is-warning', isWarning);
     if (clockEl) clockEl.textContent = clock;
     if (barFill) barFill.style.width = `${pct.toFixed(1)}%`;
     if (titleEl) {
-      titleEl.textContent = isWarning ? 'Hurry — Less Than 3 Mins Left!' : 'Payment Reservation Active';
+      titleEl.textContent = isWarning ? 'Hurry — Less Than 5 Mins Left!' : 'Payment Reservation Active';
     }
     if (subEl) {
       subEl.textContent = isWarning
