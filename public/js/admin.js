@@ -532,7 +532,7 @@ window.AdminApp = (() => {
         (t) => `
       <tr>
         <td>
-          <a href="/ticket.html?id=${encodeURIComponent(t.ticket_id)}" target="_blank" style="font-family:var(--font-mono);font-weight:800;color:#ff627d;">${escapeHtml(t.ticket_id)}</a>
+          <a href="/ticket?id=${encodeURIComponent(t.ticket_id)}" target="_blank" style="font-family:var(--font-mono);font-weight:800;color:#ff627d;">${escapeHtml(t.ticket_id)}</a>
           <div style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(t.booking_ref)}</div>
         </td>
         <td>
@@ -567,7 +567,7 @@ window.AdminApp = (() => {
         </td>
         <td>
           <div style="display:flex;flex-direction:column;gap:5px;">
-            <a href="/ticket.html?id=${encodeURIComponent(t.ticket_id)}" target="_blank" class="btn btn-ghost btn-sm">E-Ticket</a>
+            <a href="/ticket?id=${encodeURIComponent(t.ticket_id)}" target="_blank" class="btn btn-ghost btn-sm">E-Ticket</a>
             ${
               t.status === 'VERIFIED'
                 ? `<button type="button" class="btn btn-sm ${t.checked_in ? 'btn-secondary' : 'btn-success'}" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(t.ticket_id)}', ${!t.checked_in})">${t.checked_in ? 'Undo Check-In' : 'Check In'}</button>

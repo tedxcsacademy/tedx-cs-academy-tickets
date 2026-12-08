@@ -191,7 +191,7 @@ window.BookingApp = (() => {
         notice.style.background = 'var(--crimson-bg)';
         notice.style.border = '1px solid rgba(239,68,68,0.4)';
         notice.style.color = '#fca5a5';
-        notice.innerHTML = `You have already booked the maximum of <strong>${MAX_TICKETS_PER_ACCOUNT} tickets</strong> on this Google account. <a href="/ticket.html" style="color:#fff;text-decoration:underline;font-weight:700;">View My E-Tickets →</a>`;
+        notice.innerHTML = `You have already booked the maximum of <strong>${MAX_TICKETS_PER_ACCOUNT} tickets</strong> on this Google account. <a href="/ticket" style="color:#fff;text-decoration:underline;font-weight:700;">View My E-Tickets →</a>`;
       }
     } else {
       qtySelect.disabled = false;
@@ -298,7 +298,7 @@ window.BookingApp = (() => {
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a id="banner-my-tickets-link" href="/ticket.html" class="btn btn-secondary btn-sm">⬇ Download E-Ticket</a>
+        <a id="banner-my-tickets-link" href="/ticket" class="btn btn-secondary btn-sm">⬇ Download E-Ticket</a>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.TEDxSupabase.signOut()">Switch Account</button>
       </div>
       ${adminToolsHtml}
@@ -1640,8 +1640,8 @@ window.BookingApp = (() => {
           ${statusBadge(t.status)}
           ${
             t.status === 'VERIFIED'
-              ? `<a href="/ticket.html?id=${encodeURIComponent(t.ticketId)}&download=1" class="btn btn-primary btn-sm">⬇ Download E-Ticket</a>`
-              : `<a href="/ticket.html?id=${encodeURIComponent(t.ticketId)}" class="btn btn-secondary btn-sm">View Still Verifying Page →</a>`
+              ? `<a href="/ticket?id=${encodeURIComponent(t.ticketId)}&download=1" class="btn btn-primary btn-sm">⬇ Download E-Ticket</a>`
+              : `<a href="/ticket?id=${encodeURIComponent(t.ticketId)}" class="btn btn-secondary btn-sm">View Still Verifying Page →</a>`
           }
         </div>
       </div>`
@@ -1653,8 +1653,8 @@ window.BookingApp = (() => {
       primaryLink.textContent = isVerified ? '⬇ Download Official E-Ticket →' : 'View Verification Status Page →';
       if (data.tickets?.[0]) {
         primaryLink.href = isVerified
-          ? `/ticket.html?id=${encodeURIComponent(data.tickets[0].ticketId)}&download=1`
-          : `/ticket.html?id=${encodeURIComponent(data.tickets[0].ticketId)}`;
+          ? `/ticket?id=${encodeURIComponent(data.tickets[0].ticketId)}&download=1`
+          : `/ticket?id=${encodeURIComponent(data.tickets[0].ticketId)}`;
       }
     }
   }

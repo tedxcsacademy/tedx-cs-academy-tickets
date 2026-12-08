@@ -332,8 +332,8 @@ function buildCorporateTicketEmailPayload(ticket, booking, eventCfg = {}, baseOr
   const bookingRef = ticket.booking_ref || booking?.booking_ref || '';
   const qrPayload = `TEDXCSA|${tid}|${ticket.signature}`;
   const qrPngUrl = `${baseOrigin}/api/qr.png?text=${encodeURIComponent(qrPayload)}`;
-  const downloadUrl = `${baseOrigin}/ticket.html?id=${encodeURIComponent(tid)}&download=1`;
-  const viewUrl = `${baseOrigin}/ticket.html?id=${encodeURIComponent(tid)}`;
+  const downloadUrl = `${baseOrigin}/ticket?id=${encodeURIComponent(tid)}&download=1`;
+  const viewUrl = `${baseOrigin}/ticket?id=${encodeURIComponent(tid)}`;
   const mapsUrl = ev.venueMapUrl || 'https://share.google/V2NxaaXZuupWZ4OjQ';
   const phone = ev.contactPhone || '+91 96119 82418';
   const contactEmail = ev.contactEmail || 'tedxcsacademy@gmail.com';
