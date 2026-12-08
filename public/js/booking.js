@@ -848,6 +848,7 @@ window.BookingApp = (() => {
             <span class="tier-badge">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
             <h3 class="tier-name">${escapeHtml(t.name)}</h3>
             <div class="tier-price">${formatINR(t.price)}${origHtml} <span>/ person</span></div>
+            <div style="font-size:0.76rem;color:var(--text-muted);font-weight:600;margin:-4px 0 8px;">Without taxes • Applicable taxes &amp; platform fees extra at checkout</div>
             <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(t.description || '')}</p>
             <ul class="tier-perks">${perksHtml}</ul>
             <div class="tier-footer">
