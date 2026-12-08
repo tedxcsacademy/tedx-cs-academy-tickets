@@ -880,6 +880,45 @@ body.intro-ready .hero-stagger.d2 {
   text-align: right;
 }
 
+.pay-qr-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 4px auto 0;
+}
+
+.pay-qr-stack .qr-frame {
+  margin: 0;
+  width: 100%;
+  max-width: 340px;
+}
+
+.pay-exact-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+}
+
+.pay-exact-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pay-gpay-btn {
+  width: 100%;
+  max-width: 340px;
+  min-height: 46px;
+  justify-content: center;
+}
+
 .step-tab {
   display: flex;
   align-items: center;
@@ -1713,27 +1752,49 @@ table.data-table tr:hover td {
   }
   .pay-step-header {
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
+    text-align: center;
+  }
+  .pay-step-header > div:first-child {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
   .pay-amount-col {
-    text-align: left;
-    padding-top: 8px;
+    width: 100%;
+    text-align: center;
+    padding-top: 10px;
     border-top: 1px dashed var(--border-subtle);
   }
+  .pay-exact-top {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .pay-exact-top .btn {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+  }
   .bank-row {
+    align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 6px 10px;
   }
   .bank-val {
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     word-break: break-all;
-    text-align: left;
-    justify-content: flex-start;
+    text-align: right;
+    justify-content: flex-end;
   }
   .qr-frame {
     width: 100%;
-    max-width: 280px;
-    padding: 14px;
+    max-width: 340px;
+    padding: 16px;
+  }
+  .qr-frame img {
+    width: min(220px, 60vw);
   }
   .input,
   .select,

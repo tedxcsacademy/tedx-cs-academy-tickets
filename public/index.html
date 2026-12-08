@@ -566,44 +566,40 @@
                   <p style="margin:0 0 12px;font-size:0.82rem;color:var(--text-secondary);">Payments via Outroom are processed by Cashfree and verified automatically when webhook is connected.</p>
                   <a id="outroom-pay-link" href="#" target="_blank" rel="noopener" class="btn btn-success btn-sm">Pay Now on Outroom →</a>
                 </div>
-                <p style="font-size:0.86rem;color:var(--text-secondary);margin:12px 0;" id="pay-instructions"></p>
+                <p style="font-size:0.86rem;color:var(--text-secondary);margin:12px 0;text-align:center;" id="pay-instructions"></p>
 
-                <div style="text-align:center;">
+                <div class="pay-qr-stack">
                   <div style="display:none;gap:6px;margin-bottom:4px;flex-wrap:wrap;justify-content:center;" id="qr-mode-switch">
                     <button type="button" class="btn btn-sm btn-secondary" id="btn-qr-custom" onclick="window.BookingApp.setQrMode('custom')" style="display:none;">Official Bank QR</button>
                     <button type="button" class="btn btn-sm btn-primary" id="btn-qr-static" onclick="window.BookingApp.setQrMode('static')">UPI Scan &amp; Pay QR</button>
                   </div>
-                  <div>
-                    <div class="qr-frame" id="qr-frame-box">
-                      <img id="payment-qr-img" src="" alt="TEDx CS Academy Payment QR Code" />
-                      <span style="font-size:0.75rem;font-weight:800;color:#111;" id="qr-caption">Scan QR &amp; pay the exact amount with paise</span>
-                      <div class="qr-expired-overlay" id="qr-expired-overlay">
-                        <span class="status-pill status-REJECTED">✕ Payment Cancelled</span>
-                        <div style="font-weight:800;font-size:1rem;color:#ffffff;">15:00 Timer Expired</div>
-                        <div style="font-size:0.78rem;color:var(--text-secondary);max-width:210px;">
-                          This QR code is no longer valid and the unique paise slot was released.
-                        </div>
-                        <button type="button" class="btn btn-primary btn-sm" style="margin-top:4px;" onclick="window.BookingApp.restartPaymentSession()">
-                          ↻ Generate New QR
-                        </button>
+                  <div class="qr-frame" id="qr-frame-box">
+                    <img id="payment-qr-img" src="" alt="TEDx CS Academy Payment QR Code" />
+                    <span style="font-size:0.75rem;font-weight:800;color:#111;text-align:center;" id="qr-caption">Scan QR &amp; pay the exact amount with paise</span>
+                    <div class="qr-expired-overlay" id="qr-expired-overlay">
+                      <span class="status-pill status-REJECTED">✕ Payment Cancelled</span>
+                      <div style="font-weight:800;font-size:1rem;color:#ffffff;">15:00 Timer Expired</div>
+                      <div style="font-size:0.78rem;color:var(--text-secondary);max-width:210px;">
+                        This QR code is no longer valid and the unique paise slot was released.
                       </div>
+                      <button type="button" class="btn btn-primary btn-sm" style="margin-top:4px;" onclick="window.BookingApp.restartPaymentSession()">
+                        ↻ Generate New QR
+                      </button>
                     </div>
                   </div>
-                  <div style="margin:10px auto 0;max-width:340px;padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.34);text-align:left;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <div class="pay-exact-card">
+                    <div class="pay-exact-top">
                       <div>
                         <div style="font-size:0.7rem;font-weight:800;letter-spacing:0.06em;color:#34d399;text-transform:uppercase;">Pay This Exact Amount (With Paise)</div>
-                        <div id="pay-copy-amount-val" style="font-family:var(--font-mono);font-size:1.38rem;font-weight:900;color:#ffffff;margin-top:2px;">₹0.00</div>
+                        <div id="pay-copy-amount-val" style="font-family:var(--font-mono);font-size:1.48rem;font-weight:900;color:#ffffff;margin-top:2px;">₹0.00</div>
                       </div>
                       <button type="button" class="btn btn-success btn-sm" onclick="window.BookingApp.copyExactAmount()">Copy Amount</button>
                     </div>
-                    <div style="margin-top:6px;font-size:0.74rem;line-height:1.45;color:#cbd5e1;">
+                    <div style="margin-top:8px;font-size:0.76rem;line-height:1.45;color:#cbd5e1;text-align:center;">
                       <strong>Important:</strong> Type this exact amount <strong>including paise</strong> when paying in Google Pay / PhonePe / Paytm — the unique paise is used to automatically verify your ticket.
                     </div>
                   </div>
-                  <div style="margin-top:10px;">
-                    <a id="upi-deep-link" href="#" class="btn btn-primary btn-sm" style="width:100%;max-width:340px;">Open Google Pay →</a>
-                  </div>
+                  <a id="upi-deep-link" href="#" class="btn btn-primary pay-gpay-btn">Open Google Pay →</a>
                 </div>
 
                 <div style="margin-top:14px;">
