@@ -919,6 +919,262 @@ window.AdminApp = (() => {
     }
   }
 
+  let lastGeneratedHostelTickets = [];
+
+  function parseBulkHostelNames(rawText) {
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    return lines.map((line) => {
+      const parts = line.split(',').map((p) => p.trim());
+      return {
+        name: parts[0] || '',
+        email: parts[1] && parts[1].includes('@') ? parts[1].toLowerCase() : '',
+        phone: parts[2] || ''
+      };
+    });
+  }
+
+  function openBulkHostelModal() {
+    document.getElementById('modal-title').textContent = '🏫 Bulk Hostel / Group QR Ticket Generator';
+    document.getElementById('modal-body').innerHTML = `
+      <p style="font-size:0.86rem;color:var(--text-secondary);margin-top:0;line-height:1.5;">
+        Generate <strong>1 to 100 VERIFIED QR passes</strong> at once for hostels or school groups. Every pass works live in the <strong>Gate Scanner &amp; Verifier</strong>.
+      </p>
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="field">
+          <label for="hostel-group-name">Hostel / Group Name *</label>
+          <input id="hostel-group-name" class="input" value="CS Academy Hostel" placeholder="e.g. Boys Hostel Block A" />
+        </div>
+        <div class="field">
+          <label for="hostel-pass-count">Number of QR Tickets (1–100) *</label>
+          <input id="hostel-pass-count" type="number" min="1" max="100" value="10" class="input" />
+        </div>
+        <div class="field">
+          <label for="hostel-tier-name">Pass Label</label>
+          <input id="hostel-tier-name" class="input" value="Hostel Group Pass" placeholder="e.g. Hostel Pass / Early Bird" />
+        </div>
+        <div class="field">
+          <label for="hostel-unit-price">Unit Price (₹)</label>
+          <input id="hostel-unit-price" type="number" min="0" value="0" class="input" />
+        </div>
+        <div class="field col-span-full">
+          <label for="hostel-names-list">Optional: Custom Names List (one per line, or <code>Name, Email, Phone</code> — overrides count if filled)</label>
+          <textarea id="hostel-names-list" class="textarea" rows="4" placeholder="Leave blank to auto-number (CS Academy Hostel #01, #02, ...)&#10;Or paste names:&#10;Arjun K&#10;Vikram S, vikram@gmail.com, 9876543210"></textarea>
+        </div>
+        <div class="field col-span-full" style="flex-direction:row;align-items:center;gap:8px;">
+          <input type="checkbox" id="hostel-send-emails" />
+          <label for="hostel-send-emails" style="margin:0;cursor:pointer;">Also email E-Tickets to provided student emails (leave unchecked if printing QR sheets)</label>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" id="hostel-gen-btn" onclick="window.AdminApp.submitBulkHostelGenerate()">
+          ⚡ Generate Verified Hostel QR Passes
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="window.AdminApp.closeModal()">Close</button>
+      </div>
+      <div id="hostel-gen-output" style="margin-top:16px;"></div>
+    `;
+    document.getElementById('admin-modal').classList.add('open');
+  }
+
+  async function submitBulkHostelGenerate() {
+    const groupName = document.getElementById('hostel-group-name')?.value?.trim() || 'CS Academy Hostel';
+    const rawNames = document.getElementById('hostel-names-list')?.value || '';
+    const parsedNames = parseBulkHostelNames(rawNames);
+    const countInput = Number(document.getElementById('hostel-pass-count')?.value || 10);
+    const count = parsedNames.length > 0 ? Math.min(100, parsedNames.length) : Math.max(1, Math.min(100, countInput));
+    const tierName = document.getElementById('hostel-tier-name')?.value?.trim() || 'Hostel Group Pass';
+    const unitPrice = Number(document.getElementById('hostel-unit-price')?.value || 0);
+    const sendEmails = Boolean(document.getElementById('hostel-send-emails')?.checked);
+
+    const btn = document.getElementById('hostel-gen-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = `Generating ${count} Verified QR Passes...`;
+    }
+
+    try {
+      const session = await SB.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Admin session expired — please refresh.');
+
+      const res = await fetch('/api/admin/generate-bulk-tickets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          groupName,
+          count,
+          attendees: parsedNames,
+          tierName,
+          unitPrice,
+          sendEmails
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || 'Could not generate bulk hostel passes.');
+      }
+
+      lastGeneratedHostelTickets = Array.isArray(data.tickets) ? data.tickets : [];
+      renderBulkHostelOutput(lastGeneratedHostelTickets, groupName, data.emailsSent || 0);
+      toast(`Generated ${lastGeneratedHostelTickets.length} Verified Hostel QR passes!`, 'success');
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message || 'Bulk generation failed.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '⚡ Generate Verified Hostel QR Passes';
+      }
+    }
+  }
+
+  function renderBulkHostelOutput(tickets, groupName, emailsSent = 0) {
+    const outEl = document.getElementById('hostel-gen-output');
+    if (!outEl) return;
+    if (!tickets || tickets.length === 0) {
+      outEl.innerHTML = '';
+      return;
+    }
+
+    const cardsHtml = tickets
+      .map(
+        (t) => `
+        <div style="padding:12px;border-radius:14px;background:#ffffff;color:#111;text-align:center;border:1px solid #e2e8f0;">
+          <div style="font-size:0.68rem;font-weight:900;color:#eb0028;letter-spacing:0.06em;">TEDx CS ACADEMY</div>
+          <div style="font-size:0.86rem;font-weight:800;margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(t.full_name)}</div>
+          <img src="${escapeHtml(t.qr_png_url)}" alt="${escapeHtml(t.ticket_id)}" style="width:136px;height:136px;display:block;margin:0 auto;border-radius:8px;" />
+          <div style="font-family:var(--font-mono);font-size:0.74rem;font-weight:800;margin-top:6px;">${escapeHtml(t.ticket_id)}</div>
+          <div style="font-size:0.68rem;color:#475569;">${escapeHtml(t.tier_name)}</div>
+        </div>
+      `
+      )
+      .join('');
+
+    outEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <div style="font-weight:800;color:#6ee7b7;font-size:0.9rem;">
+          ✓ Ready: ${tickets.length} QR Pass(es) for ${escapeHtml(groupName)}${emailsSent ? ` • ${emailsSent} email(s) sent` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.printGeneratedHostelSheet()">🖨 Print / Save PDF</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadBulkHostelCsv()">⬇ Download CSV</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="window.AdminApp.closeModal(); window.AdminApp.switchTab('scanner');">📷 Open Scanner</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;max-height:320px;overflow:auto;padding:4px;">
+        ${cardsHtml}
+      </div>
+    `;
+  }
+
+  function printTicketQrSheet(tickets, title = 'TEDx CS Academy Hostel QR Passes') {
+    if (!tickets || tickets.length === 0) {
+      toast('No verified tickets to print.');
+      return;
+    }
+    const origin = window.location.origin;
+    const cardsHtml = tickets
+      .map((t) => {
+        const qrText = t.qr_payload || `TEDXCSA|${t.ticket_id}|${t.signature || ''}`;
+        const qrUrl = t.qr_png_url
+          ? `${origin}${t.qr_png_url}`
+          : `${origin}/api/qr.png?text=${encodeURIComponent(qrText)}`;
+        return `
+          <div class="pass-card">
+            <div class="brand"><span class="ted">TED</span><span class="x">x</span> CS Academy Coimbatore Youth</div>
+            <div class="name">${escapeHtml(t.full_name || 'Guest')}</div>
+            <img src="${escapeHtml(qrUrl)}" alt="${escapeHtml(t.ticket_id)}" />
+            <div class="tid">${escapeHtml(t.ticket_id)}</div>
+            <div class="meta">${escapeHtml(t.tier_name || 'Hostel Pass')} • ${escapeHtml(t.seat_zone || 'CS Hall Main Arena')}</div>
+            <div class="meta">Dec 18, 2026 • Gates Open 08:15 AM</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const w = window.open('', '_blank', 'width=960,height=800');
+    if (!w) {
+      toast('Allow popups to open the print sheet.');
+      return;
+    }
+    w.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 20px; background: #fff; color: #111; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:2px solid #eb0028; padding-bottom:10px; }
+    .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:14px; }
+    .pass-card { border:1.5px solid #cbd5e1; border-radius:12px; padding:14px 10px; text-align:center; page-break-inside: avoid; }
+    .brand { font-size:11px; font-weight:800; color:#334155; text-transform:uppercase; letter-spacing:0.04em; }
+    .brand .ted { color:#0f172a; font-weight:900; }
+    .brand .x { color:#eb0028; font-weight:900; }
+    .name { font-size:15px; font-weight:900; margin:6px 0 8px; }
+    .pass-card img { width:150px; height:150px; display:block; margin:0 auto; }
+    .tid { font-family: ui-monospace, monospace; font-size:12px; font-weight:800; margin-top:8px; color:#0f172a; }
+    .meta { font-size:10px; color:#475569; margin-top:2px; }
+    @media print { .no-print { display:none; } body { margin: 8mm; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div><strong>${escapeHtml(title)}</strong> (${tickets.length} passes)</div>
+    <button class="no-print" onclick="window.print()" style="padding:8px 16px;background:#eb0028;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer;">Print / Save PDF</button>
+  </div>
+  <div class="grid">${cardsHtml}</div>
+</body>
+</html>`);
+    w.document.close();
+  }
+
+  function printGeneratedHostelSheet() {
+    printTicketQrSheet(lastGeneratedHostelTickets, 'TEDx CS Academy Hostel QR Passes');
+  }
+
+  function printAllHostelTickets() {
+    const q = (document.getElementById('db-search')?.value || '').trim().toLowerCase();
+    const statusFilter = document.getElementById('db-filter-status')?.value || 'ALL';
+    const verified = allTickets.filter((t) => {
+      if (t.status !== 'VERIFIED') return false;
+      if (statusFilter === 'CHECKED_IN' && !t.checked_in) return false;
+      if (q) {
+        const hay = `${t.ticket_id} ${t.full_name} ${t.email} ${t.institution} ${t.booking_ref}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (verified.length === 0) {
+      toast('No verified tickets matching current filter to print.');
+      return;
+    }
+    printTicketQrSheet(verified, 'TEDx CS Academy Verified QR Passes');
+  }
+
+  function downloadBulkHostelCsv() {
+    if (!lastGeneratedHostelTickets || lastGeneratedHostelTickets.length === 0) return;
+    const headers = ['Ticket ID', 'Name', 'Pass Tier', 'Group', 'QR Payload', 'QR Image URL'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = lastGeneratedHostelTickets.map((t) =>
+      [t.ticket_id, t.full_name, t.tier_name, t.institution, t.qr_payload, `${window.location.origin}${t.qr_png_url}`]
+        .map(esc)
+        .join(',')
+    );
+    const blob = new Blob([[headers.map(esc).join(','), ...rows].join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tedx-hostel-qr-passes-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function sendTicketEmail({ bookingId = null, ticketId = null, forceResend = false, silent = false, skipReload = false } = {}) {
     try {
       const session = await SB.getSession();
@@ -2047,6 +2303,11 @@ window.AdminApp = (() => {
     openSceeneImportModal,
     previewSceeneImport,
     confirmSceeneImport,
+    openBulkHostelModal,
+    submitBulkHostelGenerate,
+    printGeneratedHostelSheet,
+    printAllHostelTickets,
+    downloadBulkHostelCsv,
     verifyBooking,
     sendTicketEmail,
     rejectBooking,

@@ -1400,6 +1400,194 @@ export default {
         return json(out);
       }
 
+      // Admin-only Bulk Hostel / Group Verified QR Ticket Generator
+      if (method === 'POST' && pathname === '/api/admin/generate-bulk-tickets') {
+        const sbUrl = env.SUPABASE_URL || 'https://zsidmjgtxsfxbfaciizf.supabase.co';
+        const sbSecret = env.SUPABASE_SECRET_KEY || '';
+        const adminUser = await verifyAdminJwt(request, sbUrl, sbSecret || 'sb_publishable_VxekKTkN2jgFJkRIQsuBMQ_pd4OhOn7');
+        if (!adminUser) {
+          return json({ error: 'Admin authentication required.' }, 401);
+        }
+        if (!sbSecret) {
+          return json({ error: 'Configure SUPABASE_SECRET_KEY in Cloudflare Worker secrets.' }, 500);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const groupName = sanitizeText(body.groupName || 'CS Academy Hostel', 80) || 'CS Academy Hostel';
+        const tierName = sanitizeText(body.tierName || 'Hostel Group Pass', 80) || 'Hostel Group Pass';
+        const tierId = tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
+        const category = sanitizeText(body.category || 'CS Academy Student', 60) || 'CS Academy Student';
+        const seatZone = sanitizeText(body.seatZone || 'CS Hall Main Arena', 60) || 'CS Hall Main Arena';
+        const unitPriceRaw = Number(body.unitPrice || 0);
+        const unitPrice = Number.isFinite(unitPriceRaw) && unitPriceRaw >= 0 ? Math.round(unitPriceRaw) : 0;
+        const contactEmail = sanitizeText(body.contactEmail || 'tedxcsacademy@gmail.com', 140).toLowerCase();
+        const contactPhone = sanitizeText(body.contactPhone || '+91 96119 82418', 30);
+        const sendEmails = Boolean(body.sendEmails);
+
+        const rawAttendees = Array.isArray(body.attendees) ? body.attendees : [];
+        const requestedCount = Math.max(1, Math.min(100, Math.round(Number(body.count) || rawAttendees.length || 1)));
+
+        const attendees = [];
+        for (let i = 0; i < requestedCount; i++) {
+          const item = rawAttendees[i] || {};
+          const num = String(i + 1).padStart(2, '0');
+          attendees.push({
+            fullName: sanitizeText(item.name || item.fullName || `${groupName} #${num}`, 100),
+            email: sanitizeText(item.email || contactEmail || 'tedxcsacademy@gmail.com', 140).toLowerCase(),
+            phone: sanitizeText(item.phone || contactPhone || '+91 96119 82418', 30),
+            campus: sanitizeText(item.campus || groupName, 60)
+          });
+        }
+
+        const sbHeaders = {
+          apikey: sbSecret,
+          Authorization: `Bearer ${sbSecret}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        };
+        const { fallbackId } = await resolveSupabaseUserIdMap(sbUrl, sbSecret);
+        if (!fallbackId) {
+          return json({ error: 'No Supabase auth user found to own bulk tickets.' }, 500);
+        }
+
+        const now = new Date().toISOString();
+        const createdTickets = [];
+        const bookingRefs = [];
+        const createdBookingIds = [];
+
+        // Chunk into batches of <= 5 (matches bookings.quantity check (between 1 and 5))
+        for (let offset = 0; offset < attendees.length; offset += 5) {
+          const chunk = attendees.slice(offset, offset + 5);
+          const bookingRef = `TEDX-HS-${generateCode(6)}`;
+          const utrNumber = `HOSTEL-${generateCode(8)}`;
+          const batchTotal = Math.round(unitPrice * chunk.length);
+
+          const bkRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              user_id: fallbackId,
+              user_email: contactEmail,
+              booking_ref: bookingRef,
+              primary_name: `${groupName} (${offset + 1}-${offset + chunk.length})`,
+              primary_email: contactEmail,
+              primary_phone: contactPhone,
+              tier_id: tierId,
+              tier_name: tierName,
+              unit_price: unitPrice,
+              quantity: chunk.length,
+              total_amount: batchTotal,
+              payment_method: 'HOSTEL_BULK',
+              payment_provider: 'HOSTEL_BULK',
+              utr_number: utrNumber,
+              payment_date: now.slice(0, 16),
+              payment_note: `Bulk Hostel Pass Batch: ${groupName}`,
+              screenshot_path: '',
+              status: 'VERIFIED',
+              verified_by: adminUser.email || 'admin-bulk-hostel',
+              verified_at: now
+            })
+          });
+          if (!bkRes.ok) {
+            const errTxt = await bkRes.text();
+            return json({ error: `Failed creating batch ${bookingRef}: ${errTxt}` }, 500);
+          }
+          const bkData = await bkRes.json();
+          const bkRow = Array.isArray(bkData) ? bkData[0] : bkData;
+          bookingRefs.push(bookingRef);
+          createdBookingIds.push(bkRow.id);
+
+          const ticketRows = chunk.map((att) => {
+            const ticketId = `TEDXCSA-26-${generateCode(6)}`;
+            return {
+              user_id: fallbackId,
+              ticket_id: ticketId,
+              booking_id: bkRow.id,
+              booking_ref: bookingRef,
+              barcode_payload: ticketId.replace(/-/g, ''),
+              signature: generateCode(12),
+              tier_id: tierId,
+              tier_name: tierName,
+              seat_zone: seatZone,
+              full_name: att.fullName,
+              email: att.email,
+              phone: att.phone,
+              dob: '2008-01-01',
+              age: 18,
+              gender: null,
+              category,
+              institution: groupName,
+              campus: att.campus || groupName,
+              grade_or_role: 'Hostel Pass',
+              roll_or_id: null,
+              city: 'Coimbatore',
+              dietary: 'Veg',
+              tshirt_size: null,
+              emergency_name: groupName,
+              emergency_phone: contactPhone,
+              referral_source: 'Hostel Bulk',
+              status: 'VERIFIED',
+              checked_in: false
+            };
+          });
+
+          const tkRes = await fetch(`${sbUrl}/rest/v1/tickets`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify(ticketRows)
+          });
+          if (!tkRes.ok) {
+            const tkErr = await tkRes.text();
+            return json({ error: `Failed creating tickets for ${bookingRef}: ${tkErr}` }, 500);
+          }
+          const tkInserted = await tkRes.json();
+          for (const row of Array.isArray(tkInserted) ? tkInserted : []) {
+            const qrPayload = `TEDXCSA|${row.ticket_id}|${row.signature}`;
+            createdTickets.push({
+              id: row.id,
+              ticket_id: row.ticket_id,
+              signature: row.signature,
+              booking_ref: row.booking_ref,
+              full_name: row.full_name,
+              email: row.email,
+              tier_name: row.tier_name,
+              institution: row.institution,
+              seat_zone: row.seat_zone,
+              qr_payload: qrPayload,
+              qr_png_url: `/api/qr.png?text=${encodeURIComponent(qrPayload)}`
+            });
+          }
+        }
+
+        await fetch(`${sbUrl}/rest/v1/audit_logs`, {
+          method: 'POST',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            action: 'HOSTEL_BULK_QR_GENERATED',
+            actor: adminUser.email || 'admin',
+            target_id: groupName,
+            details: { groupName, count: createdTickets.length, bookingRefs }
+          })
+        });
+
+        let emailsSent = 0;
+        if (sendEmails) {
+          for (const bkId of createdBookingIds) {
+            const emailRes = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: bkId });
+            emailsSent += Number(emailRes?.sent || 0);
+          }
+        }
+
+        return json({
+          ok: true,
+          groupName,
+          totalGenerated: createdTickets.length,
+          bookingRefs,
+          emailsSent,
+          tickets: createdTickets
+        });
+      }
+
       // Bank Email / SMS Auto-Verification Webhook -> matches UTR (+ amount) in Supabase
       if (method === 'POST' && pathname === '/api/webhooks/bank') {
         const expectedSecret = env.BANK_WEBHOOK_SECRET || '';

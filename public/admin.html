@@ -56,6 +56,7 @@
           <p style="margin:4px 0 0;font-size:0.86rem;color:var(--text-secondary);">Live Supabase Database • Payment Verification • Gate Barcode Verifier</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.openBulkHostelModal()">🏫 Bulk Hostel QR Generator</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.refresh()">↻ Refresh Data</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('csv')">⬇ Export CSV</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('json')">⬇ Export JSON</button>
@@ -116,7 +117,9 @@
 
       <!-- TAB 2: FULL ATTENDEE DATABASE -->
       <section id="tab-database" class="admin-tab-panel" style="display:none;">
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.openBulkHostelModal()">🏫 Generate Hostel QRs</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.printAllHostelTickets()">🖨 Print Current View QRs</button>
           <input id="db-search" class="input" style="flex:1;min-width:220px;" placeholder="Search name, Ticket ID, email, phone, school/roll no, UTR..." />
           <select id="db-filter-status" class="select" style="width:190px;">
             <option value="ALL">All Statuses</option>
