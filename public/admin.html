@@ -52,11 +52,12 @@
     <div id="dashboard-view" style="display:none;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px;">
         <div>
-          <h1 style="margin:0;font-size:1.7rem;font-weight:900;">TEDx CS Academy <span style="color:var(--ted-red);">Command Center</span></h1>
-          <p style="margin:4px 0 0;font-size:0.86rem;color:var(--text-secondary);">Live Supabase Database • Payment Verification • Gate Barcode Verifier</p>
+          <h1 style="margin:0;font-size:1.7rem;font-weight:900;">TEDx CS Academy <span style="color:var(--ted-red);">Desk &amp; Operations</span></h1>
+          <p style="margin:4px 0 0;font-size:0.86rem;color:var(--text-secondary);">Hostel Physical QR Print Batches • Sceene Sync • Registration Desk Scanner</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.openBulkHostelModal()">🏫 Bulk Hostel QR Generator</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.switchTab('hostel')">🏫 Hostel Bulk &amp; Print</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="window.AdminApp.openSceeneImportModal()">🎟 Import Sceene CSV</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.refresh()">↻ Refresh Data</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('csv')">⬇ Export CSV</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.downloadExport('json')">⬇ Export JSON</button>
@@ -66,13 +67,41 @@
       <!-- ANALYTICS -->
       <div class="stats-row" id="admin-stats-row"></div>
 
+      <!-- QUICK WORKFLOW CARDS -->
+      <div class="admin-quick-grid">
+        <button type="button" class="admin-quick-card" onclick="window.AdminApp.switchTab('hostel'); document.getElementById('hostel-inline-group')?.focus();">
+          <div>
+            <div class="admin-quick-title">🏫 Hostel Physical Passes</div>
+            <div class="admin-quick-sub">Create bulk QR batches, print cut-ready A4 sheets &amp; hand out at the desk</div>
+          </div>
+          <span style="color:var(--ted-red);font-weight:900;font-size:1.1rem;">→</span>
+        </button>
+        <button type="button" class="admin-quick-card admin-quick-card--emerald" onclick="window.AdminApp.openSceeneImportModal()">
+          <div>
+            <div class="admin-quick-title">🎟 Sceene Attendee Sync</div>
+            <div class="admin-quick-sub">Import Sceene CSV so registered emails show confirmed on tedxcsacademy.com</div>
+          </div>
+          <span style="color:var(--green);font-weight:900;font-size:1.1rem;">→</span>
+        </button>
+        <button type="button" class="admin-quick-card admin-quick-card--blue" onclick="window.AdminApp.switchTab('scanner')">
+          <div>
+            <div class="admin-quick-title">📷 Registration Desk Scanner</div>
+            <div class="admin-quick-sub">Scan printed Hostel passes at entry &amp; mark attendees checked-in live</div>
+          </div>
+          <span style="color:#38bdf8;font-weight:900;font-size:1.1rem;">→</span>
+        </button>
+      </div>
+
       <!-- TABS -->
       <div class="tabs-bar">
-        <button type="button" class="tab-btn active" data-tab="payments" onclick="window.AdminApp.switchTab('payments')">
-          Payment Verification <span id="pending-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
+        <button type="button" class="tab-btn active" data-tab="hostel" onclick="window.AdminApp.switchTab('hostel')">
+          🏫 Hostel Bulk &amp; Print <span id="hostel-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="payments" onclick="window.AdminApp.switchTab('payments')">
+          🎟 Sceene &amp; Orders <span id="pending-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
         </button>
         <button type="button" class="tab-btn" data-tab="database" onclick="window.AdminApp.switchTab('database')">Attendee Database</button>
-        <button type="button" class="tab-btn" data-tab="scanner" onclick="window.AdminApp.switchTab('scanner')">Gate Scanner &amp; Verifier</button>
+        <button type="button" class="tab-btn" data-tab="scanner" onclick="window.AdminApp.switchTab('scanner')">📷 Desk &amp; Gate Scanner</button>
         <button type="button" class="tab-btn" data-tab="users" onclick="window.AdminApp.switchTab('users')">
           Google Sign-Ins <span id="users-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
         </button>
@@ -80,19 +109,78 @@
         <button type="button" class="tab-btn" data-tab="audit" onclick="window.AdminApp.switchTab('audit')">Analytics &amp; Audit</button>
       </div>
 
-      <!-- TAB 1: PAYMENT VERIFICATION -->
-      <section id="tab-payments" class="admin-tab-panel">
+      <!-- TAB 1: HOSTEL BULK PRINT & DESK DISTRIBUTION -->
+      <section id="tab-hostel" class="admin-tab-panel">
+        <div class="hostel-workspace-grid">
+          <div class="bank-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="tier-badge" style="margin-bottom:6px;">PHYSICAL HOSTEL PASS PRINTER</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Generate Bulk Hostel QR Sheet</h2>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.printAllHostelOnly()">🖨 Print All Hostel Passes</button>
+            </div>
+            <p style="margin:0 0 14px;font-size:0.85rem;color:var(--text-secondary);line-height:1.5;">
+              Generate numbered or named <strong>VERIFIED</strong> Hostel passes, print 8-per-page A4 cut-out cards to hand out on event morning, and scan them live at the Registration Desk.
+            </p>
+            <div class="form-grid" style="margin-bottom:14px;">
+              <div class="field">
+                <label for="hostel-inline-group">Hostel / Group Name *</label>
+                <input id="hostel-inline-group" class="input" value="CS Academy Hostel" placeholder="e.g. Boys Hostel Block A" />
+              </div>
+              <div class="field">
+                <label for="hostel-inline-tier">Pass Label</label>
+                <input id="hostel-inline-tier" class="input" value="Hostel Desk Pass" placeholder="e.g. Hostel Desk Pass" />
+              </div>
+              <div class="field">
+                <label for="hostel-inline-start">Starting #</label>
+                <input id="hostel-inline-start" type="number" min="1" max="500" value="1" class="input" />
+              </div>
+              <div class="field">
+                <label for="hostel-inline-count">Pass Count (1–100) *</label>
+                <input id="hostel-inline-count" type="number" min="1" max="100" value="20" class="input" />
+              </div>
+              <div class="field col-span-full">
+                <label for="hostel-inline-names">Optional Custom Student Names (one per line, overrides Count — e.g. <code>Arjun K</code> or <code>Arjun K, arjun@gmail.com</code>)</label>
+                <textarea id="hostel-inline-names" class="textarea" rows="3" placeholder="Leave blank for auto-numbered cards (#01, #02, ...) or paste student names here"></textarea>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-primary" id="hostel-inline-gen-btn" onclick="window.AdminApp.submitInlineHostelGenerate()">
+                ⚡ Generate &amp; Prepare Printable QRs
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.switchTab('scanner')">Open Desk Scanner →</button>
+            </div>
+            <div id="hostel-inline-output" style="margin-top:16px;"></div>
+          </div>
+
+          <div class="bank-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="tier-badge" style="margin-bottom:6px;">DESK PRINT QUEUE &amp; CHECK-IN TRACKER</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Created Hostel Batches</h2>
+              </div>
+            </div>
+            <div id="hostel-batches-list" style="display:grid;gap:12px;">
+              <div style="color:var(--text-muted);font-size:0.86rem;padding:14px 0;">Loading hostel pass batches...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ORDERS & SCEENE SYNC -->
+      <section id="tab-payments" class="admin-tab-panel" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm btn-primary pay-filter-btn" data-filter="PENDING_VERIFICATION" onclick="window.AdminApp.setBookingFilter('PENDING_VERIFICATION')">Pending</button>
+            <button type="button" class="btn btn-sm btn-primary pay-filter-btn" data-filter="ALL" onclick="window.AdminApp.setBookingFilter('ALL')">All Bookings</button>
             <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="VERIFIED" onclick="window.AdminApp.setBookingFilter('VERIFIED')">Verified</button>
+            <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="PENDING_VERIFICATION" onclick="window.AdminApp.setBookingFilter('PENDING_VERIFICATION')">Pending</button>
             <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="REJECTED" onclick="window.AdminApp.setBookingFilter('REJECTED')">Rejected</button>
-            <button type="button" class="btn btn-sm btn-secondary pay-filter-btn" data-filter="ALL" onclick="window.AdminApp.setBookingFilter('ALL')">All Bookings</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn btn-sm btn-primary" onclick="window.AdminApp.openSceeneImportModal()">🎟 Import Sceene Orders</button>
-            <button type="button" class="btn btn-sm btn-success" onclick="window.AdminApp.openBulkVerifyModal()">⚡ Bulk Auto-Verify Statement/SMS</button>
-            <input id="booking-search" class="input" style="max-width:260px;" placeholder="Search UTR, booking ref, name..." />
+            <button type="button" class="btn btn-sm btn-primary" onclick="window.AdminApp.openSceeneImportModal()">🎟 Import Sceene CSV</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="window.AdminApp.openBulkVerifyModal()">⚡ Match Bank UTRs</button>
+            <input id="booking-search" class="input" style="max-width:240px;" placeholder="Search name, email, ref..." />
           </div>
         </div>
 
@@ -104,7 +192,7 @@
                 <th>Primary Contact</th>
                 <th>Tier &amp; Qty</th>
                 <th>Amount</th>
-                <th>UTR / Payment Info</th>
+                <th>Source / Reference</th>
                 <th>Proof</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -115,20 +203,26 @@
         </div>
       </section>
 
-      <!-- TAB 2: FULL ATTENDEE DATABASE -->
+      <!-- TAB 3: FULL ATTENDEE DATABASE -->
       <section id="tab-database" class="admin-tab-panel" style="display:none;">
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.openBulkHostelModal()">🏫 Generate Hostel QRs</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.switchTab('hostel')">🏫 New Hostel Batch</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.printAllHostelTickets()">🖨 Print Current View QRs</button>
-          <input id="db-search" class="input" style="flex:1;min-width:220px;" placeholder="Search name, Ticket ID, email, phone, school/roll no, UTR..." />
-          <select id="db-filter-status" class="select" style="width:190px;">
+          <input id="db-search" class="input" style="flex:1;min-width:200px;" placeholder="Search name, Ticket ID, email, phone, hostel..." />
+          <select id="db-filter-source" class="select" style="width:175px;">
+            <option value="ALL">All Sources</option>
+            <option value="HOSTEL_BULK">Hostel Bulk Passes</option>
+            <option value="SCEENE">Sceene Imports</option>
+            <option value="UPI_MANUAL">Direct UPI Checkout</option>
+          </select>
+          <select id="db-filter-status" class="select" style="width:170px;">
             <option value="ALL">All Statuses</option>
             <option value="VERIFIED">Verified Only</option>
+            <option value="CHECKED_IN">Checked In</option>
             <option value="PENDING_VERIFICATION">Pending Only</option>
             <option value="REJECTED">Rejected Only</option>
-            <option value="CHECKED_IN">Checked In</option>
           </select>
-          <select id="db-filter-category" class="select" style="width:230px;">
+          <select id="db-filter-category" class="select" style="width:205px;">
             <option value="ALL">All Categories</option>
             <option value="CS Academy Student">CS Academy Student</option>
             <option value="External Student (School / College)">External Student</option>
@@ -175,8 +269,8 @@
           <div class="bank-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
               <div>
-                <span class="tier-badge" style="margin-bottom:6px;">MOBILE CAMERA &amp; BARCODE SCANNER</span>
-                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Scan Pass QR or Barcode</h2>
+                <span class="tier-badge" style="margin-bottom:6px;">REGISTRATION DESK &amp; GATE VERIFIER</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Scan Printed Hostel QR Pass</h2>
               </div>
             </div>
 

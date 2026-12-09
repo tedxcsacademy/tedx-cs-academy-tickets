@@ -1483,11 +1483,13 @@ export default {
 
         const rawAttendees = Array.isArray(body.attendees) ? body.attendees : [];
         const requestedCount = Math.max(1, Math.min(100, Math.round(Number(body.count) || rawAttendees.length || 1)));
+        const startNumRaw = Number(body.startNumber || 1);
+        const startNumber = Number.isFinite(startNumRaw) && startNumRaw >= 1 ? Math.floor(startNumRaw) : 1;
 
         const attendees = [];
         for (let i = 0; i < requestedCount; i++) {
           const item = rawAttendees[i] || {};
-          const num = String(i + 1).padStart(2, '0');
+          const num = String(startNumber + i).padStart(2, '0');
           attendees.push({
             fullName: sanitizeText(item.name || item.fullName || `${groupName} #${num}`, 100),
             email: sanitizeText(item.email || contactEmail || 'tedxcsacademy@gmail.com', 140).toLowerCase(),
@@ -1527,7 +1529,7 @@ export default {
               user_id: fallbackId,
               user_email: contactEmail,
               booking_ref: bookingRef,
-              primary_name: `${groupName} (${offset + 1}-${offset + chunk.length})`,
+              primary_name: `${groupName} (${startNumber + offset}-${startNumber + offset + chunk.length - 1})`,
               primary_email: contactEmail,
               primary_phone: contactPhone,
               tier_id: tierId,

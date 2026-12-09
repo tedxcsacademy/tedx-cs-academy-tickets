@@ -3437,6 +3437,92 @@ table.data-table tr:hover td {
   }
 }
 
+/* Admin Quick Actions & Hostel Print Workspace */
+.admin-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.admin-quick-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(24, 24, 33, 0.96), rgba(13, 13, 19, 0.99));
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-quick-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(235, 0, 40, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+
+.admin-quick-card--emerald:hover {
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+.admin-quick-card--blue:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.admin-quick-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.admin-quick-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.hostel-workspace-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.hostel-batch-card {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 10px;
+}
+
+.hostel-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.hostel-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #38bdf8);
+  transition: width 0.25s ease;
+}
+
+@media (max-width: 960px) {
+  .hostel-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

@@ -25,9 +25,10 @@ window.TEDxSupabase = (() => {
     </svg>
   `;
 
-  function renderGoogleButton(label = 'Continue with Google', id = 'google-signin-btn') {
+  function renderGoogleButton(label = 'Continue with Google', id = 'google-signin-btn', redirectPath = null) {
+    const arg = redirectPath ? `'${redirectPath}'` : '';
     return `
-      <button type="button" id="${id}" class="btn-google-auth" onclick="window.TEDxSupabase.signInWithGoogle()">
+      <button type="button" id="${id}" class="btn-google-auth" onclick="window.TEDxSupabase.signInWithGoogle(${arg})">
         ${GOOGLE_LOGO_SVG}
         <span>${label}</span>
       </button>

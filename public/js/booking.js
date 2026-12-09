@@ -400,6 +400,19 @@ window.BookingApp = (() => {
       window.addEventListener('focus', handleWakeup);
       window.addEventListener('pageshow', handleWakeup);
 
+      const regModal = document.getElementById('register-auth-modal');
+      if (regModal && !regModal.dataset.bound) {
+        regModal.dataset.bound = '1';
+        regModal.addEventListener('click', (e) => {
+          if (e.target.id === 'register-auth-modal') closeRegisterAuthModal();
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('register-auth-modal')?.classList.contains('open')) {
+          closeRegisterAuthModal();
+        }
+      });
+
       const session = await SB.getSession();
       applyAuthState(session?.user || null);
 
@@ -411,7 +424,12 @@ window.BookingApp = (() => {
     }
   }
 
+  const SCEENE_CHECKOUT_URL = 'https://sceene.in/tedx-cs-academy-tickets';
+  const CONTINUE_SCEENE_KEY = 'tedx_continue_sceene_ts';
   let userVerifiedPaidCount = 0;
+  let verifiedAccountTickets = [];
+  let verifiedAccountReady = false;
+  let pendingSceeneRedirect = false;
 
   function isUserAlreadyRegistered() {
     return userVerifiedPaidCount > 0;
@@ -422,25 +440,144 @@ window.BookingApp = (() => {
     const navBook = document.getElementById('nav-book-link');
     const heroActions = document.getElementById('hero-actions-register');
     const heroRegState = document.getElementById('hero-registered-state');
+    const heroRegEmail = document.getElementById('hero-reg-email');
+    const heroRegDetails = document.getElementById('hero-reg-details');
     const bookSection = document.getElementById('book');
-    const footerBook = document.querySelector('footer a[href*="sceene.in"]');
+    const footerBook = document.getElementById('footer-book-link') || document.querySelector('footer a[href*="sceene.in"]');
 
     if (navBook) navBook.style.display = registered ? 'none' : '';
     if (heroActions) heroActions.style.display = registered ? 'none' : 'flex';
     if (heroRegState) heroRegState.style.display = registered ? 'inline-flex' : 'none';
+    if (heroRegEmail && registered) {
+      heroRegEmail.textContent = currentUser?.email || '';
+    }
+    if (heroRegDetails && registered) {
+      const first = verifiedAccountTickets[0];
+      const tierLabel = first?.tier_name ? `${first.tier_name} • ` : '';
+      const countLabel = `${userVerifiedPaidCount} verified pass${userVerifiedPaidCount === 1 ? '' : 'es'}`;
+      heroRegDetails.textContent = `${tierLabel}${countLabel} verified on tedxcsacademy.com`;
+    }
     if (bookSection) bookSection.style.display = registered ? 'none' : '';
     if (footerBook) footerBook.style.display = registered ? 'none' : '';
     if (config) renderTiers();
   }
 
+  function clearPendingSceeneRedirect() {
+    pendingSceeneRedirect = false;
+    try {
+      localStorage.removeItem(CONTINUE_SCEENE_KEY);
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('continue_sceene')) {
+        url.searchParams.delete('continue_sceene');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // ignore history errors
+    }
+  }
+
   function checkSceeneReturnParam() {
+    try {
+      const url = new URL(window.location.href);
+      const fromParam = url.searchParams.get('continue_sceene') === '1';
+      let fromStorage = false;
+      const rawTs = Number(localStorage.getItem(CONTINUE_SCEENE_KEY) || 0);
+      if (rawTs > 0 && Date.now() - rawTs < 10 * 60 * 1000) {
+        fromStorage = true;
+      } else if (rawTs > 0) {
+        localStorage.removeItem(CONTINUE_SCEENE_KEY);
+      }
+      if (fromParam || fromStorage) {
+        pendingSceeneRedirect = true;
+      }
+    } catch {
+      // ignore
+    }
     applySceeneRegisteredUi();
+  }
+
+  function startGoogleLoginForSceene() {
+    try {
+      localStorage.setItem(CONTINUE_SCEENE_KEY, String(Date.now()));
+    } catch {
+      // ignore storage failure
+    }
+    SB.signInWithGoogle('/?continue_sceene=1');
+  }
+
+  function openRegisterAuthModal() {
+    const modal = document.getElementById('register-auth-modal');
+    if (!modal) {
+      startGoogleLoginForSceene();
+      return;
+    }
+    const wrap = document.getElementById('register-modal-google-wrap');
+    if (wrap) {
+      wrap.innerHTML = `
+        <button type="button" class="btn-google-auth" style="width:100%;justify-content:center;" onclick="window.BookingApp.startGoogleLoginForSceene()">
+          ${SB.GOOGLE_LOGO_SVG}
+          <span>Continue with Google to Register</span>
+        </button>
+      `;
+    }
+    const inAppBox = document.getElementById('register-modal-inapp-alert');
+    if (inAppBox) {
+      if (isEmbeddedInAppBrowser()) {
+        inAppBox.style.display = 'block';
+        const extBtn = document.getElementById('register-modal-ext-btn');
+        const copyBtn = document.getElementById('register-modal-copy-btn');
+        const targetUrl = `${window.location.origin}/`;
+        if (extBtn) {
+          if (/Android/i.test(navigator.userAgent || '')) {
+            extBtn.href = `intent://${targetUrl.replace(/^https?:\/\//i, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+            extBtn.style.display = 'inline-flex';
+          } else {
+            extBtn.style.display = 'none';
+          }
+        }
+        if (copyBtn && !copyBtn.dataset.bound) {
+          copyBtn.dataset.bound = '1';
+          copyBtn.addEventListener('click', () => copyText(targetUrl, 'Copied link — paste in Chrome or Safari'));
+        }
+      } else {
+        inAppBox.style.display = 'none';
+      }
+    }
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeRegisterAuthModal() {
+    const modal = document.getElementById('register-auth-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function handleRegisterClick(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!currentUser) {
+      openRegisterAuthModal();
+      return false;
+    }
+    if (!verifiedAccountReady) {
+      await refreshAccountTicketCount(currentUser);
+    }
+    if (isUserAlreadyRegistered()) {
+      toast('Your account is already registered!', 'success');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return false;
+    }
+    window.location.href = SCEENE_CHECKOUT_URL;
+    return false;
   }
 
   async function refreshAccountTicketCount(user) {
     if (!user) {
       userBookedCount = 0;
       userVerifiedPaidCount = 0;
+      verifiedAccountTickets = [];
+      verifiedAccountReady = false;
       applySceeneRegisteredUi();
       updateQtyControlForAccount();
       return;
@@ -448,6 +585,7 @@ window.BookingApp = (() => {
     try {
       let verifiedCount = 0;
       let totalOwned = 0;
+      verifiedAccountTickets = [];
 
       // 1. Check Worker verified-status endpoint (matches uploaded Sceene CSV/webhook by email OR user_id where status = VERIFIED)
       try {
@@ -461,6 +599,9 @@ window.BookingApp = (() => {
             const out = await res.json();
             if (typeof out.verifiedCount === 'number') {
               verifiedCount = out.verifiedCount;
+            }
+            if (Array.isArray(out.tickets)) {
+              verifiedAccountTickets = out.tickets;
             }
           }
         }
@@ -503,7 +644,9 @@ window.BookingApp = (() => {
     } catch {
       userBookedCount = 0;
       userVerifiedPaidCount = 0;
+      verifiedAccountTickets = [];
     }
+    verifiedAccountReady = true;
     applySceeneRegisteredUi();
     updateQtyControlForAccount();
   }
@@ -624,9 +767,33 @@ window.BookingApp = (() => {
     }
   }
 
+  async function handleSignedInStatusAndRedirect(user) {
+    await refreshAccountTicketCount(user);
+    if (pendingSceeneRedirect && user) {
+      clearPendingSceeneRedirect();
+      if (isUserAlreadyRegistered()) {
+        toast('Your Google account is already registered on tedxcsacademy.com!', 'success');
+      } else {
+        toast('Signed in! Redirecting to Sceene...', 'success');
+        setTimeout(() => {
+          window.location.href = SCEENE_CHECKOUT_URL;
+        }, 350);
+      }
+    }
+  }
+
   function applyAuthState(user) {
     currentUser = user;
-    SB.renderNavUserChip(user, 'nav-user-slot');
+    const navSlot = document.getElementById('nav-user-slot');
+    if (navSlot) {
+      if (user) {
+        navSlot.style.display = '';
+        SB.renderNavUserChip(user, 'nav-user-slot');
+      } else {
+        navSlot.innerHTML = '';
+        navSlot.style.display = 'none';
+      }
+    }
 
     const gate = document.getElementById('booking-auth-gate');
     const flow = document.getElementById('booking-flow-wrap');
@@ -635,27 +802,33 @@ window.BookingApp = (() => {
     if (!user) {
       restoredForUserId = null;
       userBookedCount = 0;
+      userVerifiedPaidCount = 0;
+      verifiedAccountTickets = [];
+      verifiedAccountReady = false;
+      applySceeneRegisteredUi();
       releasePaiseHold(false);
       setPaymentExpiredUi(false);
       const callout = document.getElementById('my-tickets-callout');
       if (callout) callout.style.display = 'none';
-      gate.style.display = 'block';
-      flow.style.display = 'none';
-      document.getElementById('gate-brand-lockup').innerHTML = renderLockup(config?.event || {});
-      document.getElementById('gate-google-btn-wrap').innerHTML = SB.renderGoogleButton('Continue with Google', 'booking-google-btn');
+      if (gate) gate.style.display = 'block';
+      if (flow) flow.style.display = 'none';
+      const lockupEl = document.getElementById('gate-brand-lockup');
+      if (lockupEl) lockupEl.innerHTML = renderLockup(config?.event || {});
+      const googleBtnWrap = document.getElementById('gate-google-btn-wrap');
+      if (googleBtnWrap) googleBtnWrap.innerHTML = SB.renderGoogleButton('Continue with Google', 'booking-google-btn');
       setupInAppBrowserHint();
       return;
     }
 
-    gate.style.display = 'none';
-    flow.style.display = 'block';
+    closeRegisterAuthModal();
+    if (gate) gate.style.display = 'none';
+    if (flow) flow.style.display = 'block';
     const isFreshLoginSession = restoredForUserId !== user.id;
     restoredForUserId = user.id;
     if (isFreshLoginSession) {
       restoreBookingDraftOnLogin(user);
-    } else {
-      refreshAccountTicketCount(user);
     }
+    handleSignedInStatusAndRedirect(user);
 
     const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email;
     const avatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
@@ -889,7 +1062,7 @@ window.BookingApp = (() => {
       }
       const shell = document.getElementById('booking-shell');
       if (shell && shell.style.display === 'none') {
-        window.location.href = 'https://sceene.in/tedx-cs-academy-tickets';
+        handleRegisterClick(null);
         return;
       }
       const targetEl = document.getElementById('sceene-register-card') || document.getElementById('book');
@@ -2494,6 +2667,10 @@ window.BookingApp = (() => {
   });
 
   return {
+    handleRegisterClick,
+    openRegisterAuthModal,
+    closeRegisterAuthModal,
+    startGoogleLoginForSceene,
     selectTier,
     setQuantity,
     goStep,
