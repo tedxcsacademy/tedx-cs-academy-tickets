@@ -1403,7 +1403,7 @@ window.BookingApp = (() => {
             <div class="field">
               <label>How did you hear about us?</label>
               <select class="select" data-idx="${idx}" data-field="referralSource">
-                ${['School / Academy Circular', 'Instagram (@tedxcsacademy)', 'Friends / Speakers', 'Website / Poster', 'Other']
+                ${['School / Academy Circular', 'Instagram (@tedxcsacademy2026)', 'Friends / Speakers', 'Website / Poster', 'Other']
                   .map((r) => `<option value="${escapeHtml(r)}" ${att.referralSource === r ? 'selected' : ''}>${escapeHtml(r)}</option>`)
                   .join('')}
               </select>
