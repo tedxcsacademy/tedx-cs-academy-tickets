@@ -903,7 +903,15 @@ function normalizeSceeneOrderPayload(raw) {
   return { orderId, name, email, phone, quantity, totalAmount, tierName, coupon, registeredAt, attendees };
 }
 
-async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sourceTag = 'sceene-import', explicitFallbackUid = null) {
+async function importSceeneOrdersToSupabase(
+  env,
+  sbUrl,
+  sbSecret,
+  rawOrders,
+  sourceTag = 'sceene-import',
+  explicitFallbackUid = null,
+  sendEmails = true
+) {
   const sbHeaders = {
     apikey: sbSecret,
     Authorization: `Bearer ${sbSecret}`,
@@ -1050,7 +1058,9 @@ async function importSceeneOrdersToSupabase(env, sbUrl, sbSecret, rawOrders, sou
       })
     });
 
-    const emailDispatch = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: bookingRow.id });
+    const emailDispatch = sendEmails
+      ? await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: bookingRow.id })
+      : { ok: true, sent: 0, queued: 0 };
     emailsSent += Number(emailDispatch?.sent || 0);
     emailsQueued += Number(emailDispatch?.queued || 0);
     created++;
@@ -1441,7 +1451,8 @@ export default {
           sbSecret,
           orders,
           'admin-sceene-csv',
-          body.fallbackUid || adminUser.id || null
+          body.fallbackUid || adminUser.id || null,
+          Boolean(body.sendEmails)
         );
         return json(out);
       }

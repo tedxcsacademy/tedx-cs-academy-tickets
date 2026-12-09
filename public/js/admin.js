@@ -920,9 +920,13 @@ window.AdminApp = (() => {
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>
+        <div style="margin-top:10px;display:flex;align-items:center;gap:8px;font-size:0.82rem;color:var(--text-secondary);">
+          <input type="checkbox" id="sceene-send-emails" />
+          <label for="sceene-send-emails" style="margin:0;cursor:pointer;">Also email branded TEDx PNG passes (leave unchecked if Sceene app handles verification)</label>
+        </div>
         <div style="margin-top:12px;">
           <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${activeOrders.length === 0 ? 'disabled' : ''}>
-            ✓ Issue Verified TEDx E-Tickets &amp; Send Emails
+            ✓ Import Verified Sceene Orders
           </button>
         </div>
       `;
@@ -933,7 +937,7 @@ window.AdminApp = (() => {
     }
   }
 
-  async function importSceeneOrdersDirectClient(orders) {
+  async function importSceeneOrdersDirectClient(orders, sendEmails = false) {
     let created = 0;
     let duplicates = 0;
     let emailsSent = 0;
@@ -1041,8 +1045,10 @@ window.AdminApp = (() => {
 
       existingUtrs.add(dedupeKey.toLowerCase());
       created++;
-      const mailRes = await sendTicketEmail({ bookingId: bkRow.id, silent: true, skipReload: true });
-      emailsSent += Number(mailRes?.sent || 0);
+      if (sendEmails) {
+        const mailRes = await sendTicketEmail({ bookingId: bkRow.id, silent: true, skipReload: true });
+        emailsSent += Number(mailRes?.sent || 0);
+      }
     }
     return { ok: errors.length === 0 || created > 0, created, duplicates, emailsSent, errors };
   }
@@ -1053,10 +1059,11 @@ window.AdminApp = (() => {
       previewSceeneImport();
       if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) return;
     }
+    const sendEmails = Boolean(document.getElementById('sceene-send-emails')?.checked);
     const btn = document.getElementById('sceene-import-confirm-btn');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Importing & Sending E-Tickets...';
+      btn.textContent = sendEmails ? 'Importing & Sending E-Tickets...' : 'Importing Verified Orders...';
     }
     try {
       const session = await SB.getSession();
@@ -1072,7 +1079,7 @@ window.AdminApp = (() => {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
           },
-          body: JSON.stringify({ orders: parsedSceeneOrders, fallbackUid: currentUser?.id })
+          body: JSON.stringify({ orders: parsedSceeneOrders, fallbackUid: currentUser?.id, sendEmails })
         });
         data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
@@ -1080,7 +1087,7 @@ window.AdminApp = (() => {
         }
       } catch (workerErr) {
         usedFallback = true;
-        data = await importSceeneOrdersDirectClient(parsedSceeneOrders);
+        data = await importSceeneOrdersDirectClient(parsedSceeneOrders, sendEmails);
         if (!data.created && !data.duplicates && data.errors?.length) {
           throw new Error(data.errors.join(' | ') || workerErr.message);
         }
@@ -1114,7 +1121,7 @@ window.AdminApp = (() => {
       }
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '✓ Issue Verified TEDx E-Tickets & Send Emails';
+        btn.textContent = '✓ Import Verified Sceene Orders';
       }
     }
   }
