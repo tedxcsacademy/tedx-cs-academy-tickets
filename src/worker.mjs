@@ -1418,7 +1418,15 @@ export default {
           return json({ ok: false, error: 'Configure SUPABASE_SECRET_KEY in Cloudflare Worker secrets.' }, 500);
         }
 
-        const out = await importSceeneOrdersToSupabase(env, sbUrl, sbSecret, [body], 'sceene-webhook');
+        const out = await importSceeneOrdersToSupabase(
+          env,
+          sbUrl,
+          sbSecret,
+          [body],
+          'sceene-webhook',
+          null,
+          Boolean(body.sendEmails)
+        );
         return json(out);
       }
 

@@ -216,7 +216,7 @@ window.AdminApp = (() => {
     const pm = String(b?.payment_method || '').toUpperCase();
     const ref = String(b?.booking_ref || '').toUpperCase();
     if (pm === 'HOSTEL_BULK' || ref.startsWith('TEDX-HS-')) return 'HOSTEL_BULK';
-    if (pm.includes('SCEENE') || ref.startsWith('SC-')) return 'SCEENE';
+    if (pm.includes('SCEENE') || ref.startsWith('SC-') || ref.startsWith('TEDX-SC-')) return 'SCEENE';
     return 'UPI_MANUAL';
   }
 
@@ -224,7 +224,7 @@ window.AdminApp = (() => {
     const rs = String(t?.referral_source || '').toLowerCase();
     const ref = String(t?.booking_ref || '').toUpperCase();
     if (rs.includes('hostel') || ref.startsWith('TEDX-HS-')) return 'HOSTEL_BULK';
-    if (rs.includes('sceene') || ref.startsWith('SC-')) return 'SCEENE';
+    if (rs.includes('sceene') || ref.startsWith('SC-') || ref.startsWith('TEDX-SC-')) return 'SCEENE';
     const b = (dashboardData?.bookings || []).find((x) => x.id === t.booking_id || x.booking_ref === t.booking_ref);
     return b ? getBookingSource(b) : 'UPI_MANUAL';
   }
@@ -348,33 +348,52 @@ window.AdminApp = (() => {
 
   function renderStats() {
     const a = dashboardData.analytics;
-    document.getElementById('pending-count-pill').textContent = a.pendingBookings;
+    const allBookings = dashboardData.bookings || [];
+    const allTickets = dashboardData.tickets || [];
+
+    const sceeneTicketsList = allTickets.filter((t) => t.status === 'VERIFIED' && getTicketSource(t) === 'SCEENE');
+    const hostelTicketsList = allTickets.filter((t) => t.status === 'VERIFIED' && getTicketSource(t) === 'HOSTEL_BULK');
+    const sceeneCount = sceeneTicketsList.length;
+    const hostelCount = hostelTicketsList.length;
+    const hostelCheckedIn = hostelTicketsList.filter((t) => t.checked_in).length;
+    const otherTicketsCount = Math.max(0, a.verifiedTickets - sceeneCount - hostelCount);
+
+    const verifiedBks = allBookings.filter((b) => b.status === 'VERIFIED');
+    const sceeneBks = verifiedBks.filter((b) => getBookingSource(b) === 'SCEENE');
+    const sceeneRevenue = sceeneBks.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
+    const otherRevenue = Math.max(0, a.verifiedRevenue - sceeneRevenue);
+    const sceeneQuota = 100;
+
+    const pillEl = document.getElementById('pending-count-pill');
+    if (pillEl) {
+      pillEl.textContent = a.pendingBookings > 0 ? `${sceeneCount} • ${a.pendingBookings} pending` : `${sceeneCount}`;
+    }
     const scanCheckedEl = document.getElementById('scan-stat-checkedin');
     const scanVerEl = document.getElementById('scan-stat-verified');
-    if (scanCheckedEl) scanCheckedEl.textContent = a.checkedInCount;
-    if (scanVerEl) scanVerEl.textContent = a.verifiedTickets;
+    if (scanCheckedEl) scanCheckedEl.textContent = hostelCheckedIn;
+    if (scanVerEl) scanVerEl.textContent = hostelCount;
     renderRecentCheckIns();
 
     document.getElementById('admin-stats-row').innerHTML = `
       <div class="stat-card">
-        <div class="stat-label">Verified Revenue</div>
+        <div class="stat-label">🎟 Sceene Registrations</div>
+        <div class="stat-value" style="color:var(--green);">${sceeneCount} <span style="font-size:0.95rem;color:var(--text-muted);font-weight:600;">/ ${sceeneQuota}</span></div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${sceeneBks.length} synced order${sceeneBks.length === 1 ? '' : 's'} • ${formatINR(sceeneRevenue)} on Sceene</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🏫 Hostel Desk Passes</div>
+        <div class="stat-value">${hostelCount}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;"><strong style="color:#38bdf8;">${hostelCheckedIn} checked in</strong> • ${Math.max(0, hostelCount - hostelCheckedIn)} awaiting desk</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">👥 Combined Attendance</div>
+        <div class="stat-value">${a.verifiedTickets}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${sceeneCount} Sceene + ${hostelCount} Hostel${otherTicketsCount > 0 ? ` + ${otherTicketsCount} Direct` : ''}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">💰 Accounts Summary</div>
         <div class="stat-value" style="color:var(--green);">${formatINR(a.verifiedRevenue)}</div>
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">+${formatINR(a.pendingRevenue)} pending review</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Pending Payments</div>
-        <div class="stat-value" style="color:var(--amber);">${a.pendingBookings}</div>
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${a.pendingTickets} awaiting verification</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Active Verified Passes</div>
-        <div class="stat-value">${a.verifiedTickets} <span style="font-size:0.95rem;color:var(--text-muted);font-weight:600;">/ ${a.totalCapacity}</span></div>
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${a.verifiedBookings} approved bookings</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Gate Checked-In</div>
-        <div class="stat-value" style="color:#38bdf8;">${a.checkedInCount}</div>
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">of ${a.verifiedTickets} verified delegates</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${formatINR(sceeneRevenue)} Sceene${otherRevenue > 0 ? ` • ${formatINR(otherRevenue)} Direct` : ''}${a.pendingBookings > 0 ? ` • ${a.pendingBookings} pending` : ''}</div>
       </div>
     `;
   }
@@ -1022,7 +1041,7 @@ window.AdminApp = (() => {
         <div class="sceene-modal-intro">
           <span class="tier-badge" style="margin:0 0 8px;">SCEENE ATTENDEE SYNC • AUTO-VERIFIED</span>
           <p class="sceene-modal-desc">
-            Upload the exported <strong>Guests / Orders CSV</strong> from your Sceene Organizer Dashboard so verified attendees appear confirmed when signing in on <strong>tedxcsacademy.com</strong>. Duplicate and cancelled rows are skipped automatically.
+            Upload the exported <strong>Guests / Orders CSV</strong> from your Sceene Organizer Dashboard to update your live <strong>Sceene counts &amp; accounts</strong> and mark guests confirmed on <strong>tedxcsacademy.com</strong>. Duplicate and cancelled rows are skipped automatically.
           </p>
         </div>
 
