@@ -3016,9 +3016,8 @@ table.data-table tr:hover td {
    FEATURED SPEAKERS GRID & POSTER LIGHTBOX
    ============================================================ */
 .speakers-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -3026,8 +3025,7 @@ table.data-table tr:hover td {
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: 1 1 300px;
-  max-width: 375px;
+  width: 100%;
   background: linear-gradient(175deg, rgba(22, 22, 29, 0.96), rgba(10, 10, 14, 0.99));
   border: 1px solid var(--border-subtle);
   border-radius: 20px;
@@ -3086,7 +3084,7 @@ table.data-table tr:hover td {
 }
 
 .speaker-body {
-  padding: 6px 20px 20px;
+  padding: 6px 18px 20px;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -3111,7 +3109,8 @@ table.data-table tr:hover td {
 
 .speaker-name {
   margin: 0 0 8px;
-  font-size: 1.24rem;
+  font-size: 1.15rem;
+  line-height: 1.25;
   font-weight: 900;
   color: #ffffff;
   letter-spacing: -0.02em;
@@ -3119,65 +3118,21 @@ table.data-table tr:hover td {
 
 .speaker-bio {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   line-height: 1.55;
   color: var(--text-secondary);
 }
 
-.speakers-tba-banner {
-  margin-top: 22px;
-  padding: 22px 26px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(235, 0, 40, 0.09), rgba(20, 20, 27, 0.96) 55%);
-  border: 1px dashed rgba(235, 0, 40, 0.45);
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.speakers-tba-avatars {
-  display: inline-flex;
-  align-items: center;
-}
-
-.tba-dot {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 1.1rem;
-  font-weight: 900;
-  color: #ff657f;
-  background: linear-gradient(155deg, #1b1b24, #0b0b10);
-  border: 1.5px solid rgba(235, 0, 40, 0.55);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-  margin-left: -10px;
-}
-
-.tba-dot:first-child {
-  margin-left: 0;
-}
-
-.tba-dot:nth-child(2) {
-  animation: liveDotPulse 2.2s ease-in-out infinite;
-}
-
-@media (max-width: 1120px) {
-  .speaker-card {
-    flex: 1 1 280px;
-    max-width: 440px;
+@media (max-width: 1040px) {
+  .speakers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 600px) {
   .speakers-grid {
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-  }
-  .speaker-card {
-    flex: 1 1 100%;
-    max-width: 100%;
   }
 }
 
