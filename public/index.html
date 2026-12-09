@@ -218,7 +218,9 @@
         <a href="#faq" class="nav-link">Q&amp;A</a>
         <a href="#team" class="nav-link">Team</a>
         <a href="#venue" class="nav-link">Venue</a>
-        <div id="nav-user-slot" class="nav-user-slot" style="display:none;"></div>
+        <div id="nav-user-slot" class="nav-user-slot">
+          <button type="button" class="btn-google-nav" onclick="window.TEDxSupabase && window.TEDxSupabase.signInWithGoogle()">Login</button>
+        </div>
       </nav>
     </div>
   </header>
@@ -265,10 +267,10 @@
         </div>
 
         <div class="hero-actions" id="hero-actions-register">
-          <a href="https://sceene.in/tedx-cs-academy-tickets" class="btn btn-primary" id="hero-register-btn" onclick="return window.BookingApp.handleRegisterClick(event)">
+          <button type="button" class="btn btn-primary" id="hero-register-btn" onclick="return window.BookingApp.handleRegisterClick(event)">
             Register for Event
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-          </a>
+          </button>
         </div>
         <div id="hero-registered-state" style="display:none;flex-direction:column;align-items:flex-start;gap:8px;margin-top:10px;padding:12px 16px;border-radius:14px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -444,9 +446,9 @@
           <span>Lunch &amp; Refreshments Included</span>
         </div>
         <div class="sceene-cta-wrap">
-          <a href="https://sceene.in/tedx-cs-academy-tickets" id="sceene-register-cta" class="btn btn-primary" style="min-width:250px;justify-content:center;" onclick="return window.BookingApp.handleRegisterClick(event)">
+          <button type="button" id="sceene-register-cta" class="btn btn-primary" style="min-width:250px;justify-content:center;" onclick="return window.BookingApp.handleRegisterClick(event)">
             Register for Event →
-          </a>
+          </button>
         </div>
         <p style="margin:14px 0 0;font-size:0.76rem;color:var(--text-muted);">
           Redirects directly to <strong>sceene.in/tedx-cs-academy-tickets</strong>. Your QR ticket will be sent straight by Sceene.

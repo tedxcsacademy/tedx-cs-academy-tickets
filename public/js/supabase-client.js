@@ -99,7 +99,7 @@ window.TEDxSupabase = (() => {
       el.innerHTML = `
         <button type="button" class="btn-google-nav" onclick="window.TEDxSupabase.signInWithGoogle()">
           ${GOOGLE_LOGO_SVG}
-          <span>Sign in</span>
+          <span>Login</span>
         </button>
       `;
       return;

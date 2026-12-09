@@ -361,7 +361,16 @@ window.BookingApp = (() => {
 
   async function init() {
     try {
+      const sessionPromise = SB.getSession();
       checkSceeneReturnParam();
+
+      SB.client.auth.onAuthStateChange((_event, nextSession) => {
+        applyAuthState(nextSession?.user || null);
+      });
+
+      const initialSession = await sessionPromise;
+      applyAuthState(initialSession?.user || null);
+
       config = await loadConfigFromSupabaseOrApi();
       renderEventMeta();
       renderTiers();
@@ -411,13 +420,6 @@ window.BookingApp = (() => {
         if (e.key === 'Escape' && document.getElementById('register-auth-modal')?.classList.contains('open')) {
           closeRegisterAuthModal();
         }
-      });
-
-      const session = await SB.getSession();
-      applyAuthState(session?.user || null);
-
-      SB.client.auth.onAuthStateChange((_event, nextSession) => {
-        applyAuthState(nextSession?.user || null);
       });
     } catch (err) {
       toast('Could not load event configuration.');
@@ -554,21 +556,25 @@ window.BookingApp = (() => {
     modal.setAttribute('aria-hidden', 'true');
   }
 
-  async function handleRegisterClick(e) {
-    if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    if (!currentUser) {
-      openRegisterAuthModal();
-      return false;
-    }
-    if (!verifiedAccountReady) {
+  async function _proceedSignedInRegister() {
+    if (!verifiedAccountReady && currentUser) {
       await refreshAccountTicketCount(currentUser);
     }
     if (isUserAlreadyRegistered()) {
       toast('Your account is already registered!', 'success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      return false;
+      return;
     }
     window.location.href = SCEENE_CHECKOUT_URL;
+  }
+
+  function handleRegisterClick(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!currentUser) {
+      openRegisterAuthModal();
+      return false;
+    }
+    _proceedSignedInRegister();
     return false;
   }
 
@@ -799,13 +805,8 @@ window.BookingApp = (() => {
     currentUser = user;
     const navSlot = document.getElementById('nav-user-slot');
     if (navSlot) {
-      if (user) {
-        navSlot.style.display = '';
-        SB.renderNavUserChip(user, 'nav-user-slot');
-      } else {
-        navSlot.innerHTML = '';
-        navSlot.style.display = 'none';
-      }
+      navSlot.style.display = '';
+      SB.renderNavUserChip(user, 'nav-user-slot');
     }
 
     const gate = document.getElementById('booking-auth-gate');

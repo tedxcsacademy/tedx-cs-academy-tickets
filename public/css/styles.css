@@ -1815,7 +1815,7 @@ table.data-table tr:hover td {
   inset: 0;
   background: rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(6px);
-  z-index: 100;
+  z-index: 1500;
   display: none;
   align-items: center;
   justify-content: center;
@@ -1842,7 +1842,7 @@ table.data-table tr:hover td {
   position: fixed;
   bottom: 22px;
   right: 22px;
-  z-index: 120;
+  z-index: 1600;
   display: flex;
   flex-direction: column;
   gap: 10px;
