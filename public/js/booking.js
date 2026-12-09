@@ -456,8 +456,8 @@ window.BookingApp = (() => {
     if (heroRegDetails && registered) {
       const first = verifiedAccountTickets[0];
       const tierLabel = first?.tier_name ? `${first.tier_name} • ` : '';
-      const countLabel = `${userVerifiedPaidCount} verified pass${userVerifiedPaidCount === 1 ? '' : 'es'}`;
-      heroRegDetails.textContent = `${tierLabel}${countLabel} verified on tedxcsacademy.com`;
+      const countLabel = `${userVerifiedPaidCount} pass${userVerifiedPaidCount === 1 ? '' : 'es'}`;
+      heroRegDetails.textContent = `${tierLabel}${countLabel} confirmed on tedxcsacademy.com`;
     }
     if (bookSection) bookSection.style.display = registered ? 'none' : '';
     if (footerBook) footerBook.style.display = registered ? 'none' : '';
@@ -578,6 +578,22 @@ window.BookingApp = (() => {
     return false;
   }
 
+  /** Match ticket ownership strictly: by attendee email, or self-booked non-batch user_id. */
+  function isTicketOwnedByAccount(t, userEmail) {
+    const acctEmail = String(userEmail || '').trim().toLowerCase();
+    const ticketEmail = String(t?.email || '').trim().toLowerCase();
+    if (acctEmail && ticketEmail && ticketEmail === acctEmail) return true;
+    const ref = String(t?.booking_ref || '').toUpperCase();
+    const rs = String(t?.referral_source || '').toLowerCase();
+    const isAdminIssuedBatch =
+      ref.startsWith('TEDX-SC-') ||
+      ref.startsWith('SC-') ||
+      ref.startsWith('TEDX-HS-') ||
+      rs.includes('sceene') ||
+      rs.includes('hostel');
+    return !isAdminIssuedBatch;
+  }
+
   async function refreshAccountTicketCount(user) {
     if (!user) {
       userBookedCount = 0;
@@ -589,11 +605,12 @@ window.BookingApp = (() => {
       return;
     }
     try {
+      const userEmail = String(user.email || '').trim().toLowerCase();
       let verifiedCount = 0;
       let totalOwned = 0;
       verifiedAccountTickets = [];
 
-      // 1. Check Worker verified-status endpoint (matches uploaded Sceene CSV/webhook by email OR user_id where status = VERIFIED)
+      // 1. Check Worker verified-status endpoint (strict attendee email OR self-booked ticket)
       try {
         const session = await SB.getSession();
         const token = session?.access_token;
@@ -603,47 +620,49 @@ window.BookingApp = (() => {
           });
           if (res.ok) {
             const out = await res.json();
-            if (typeof out.verifiedCount === 'number') {
-              verifiedCount = out.verifiedCount;
-            }
-            if (Array.isArray(out.tickets)) {
-              verifiedAccountTickets = out.tickets;
-            }
+            const matched = Array.isArray(out.tickets)
+              ? out.tickets.filter((t) => isTicketOwnedByAccount(t, userEmail))
+              : [];
+            verifiedCount = matched.length;
+            verifiedAccountTickets = matched;
           }
         }
       } catch {
         // fallback cleanly to Supabase RLS query below
       }
 
-      // 1b. Also check SECURITY DEFINER RPC get_my_verified_tickets (matches email OR user_id reliably)
+      // 1b. Also check SECURITY DEFINER RPC get_my_verified_tickets (filtered strictly by ownership)
       if (verifiedCount === 0) {
         try {
           const { data: rpcTickets, error: rpcErr } = await SB.client.rpc('get_my_verified_tickets');
-          if (!rpcErr && Array.isArray(rpcTickets) && rpcTickets.length > 0) {
-            verifiedCount = rpcTickets.length;
-            verifiedAccountTickets = rpcTickets;
+          if (!rpcErr && Array.isArray(rpcTickets)) {
+            const matched = rpcTickets.filter((t) => isTicketOwnedByAccount(t, userEmail));
+            if (matched.length > 0) {
+              verifiedCount = matched.length;
+              verifiedAccountTickets = matched;
+            }
           }
         } catch {
           // ignore if RPC not applied yet
         }
       }
 
-      // 2. Also query Supabase directly for user's own pending + verified tickets
-      const [{ count: allCnt, error: allErr }, { count: verCnt, error: verErr }] = await Promise.all([
-        SB.client
-          .from('tickets')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .in('status', ['PENDING_VERIFICATION', 'VERIFIED']),
-        SB.client
-          .from('tickets')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .eq('status', 'VERIFIED')
-      ]);
+      // 2. Direct Supabase query for user's own non-admin-batch tickets or matching email
+      const { data: ownRows, error: ownErr } = await SB.client
+        .from('tickets')
+        .select('id, ticket_id, full_name, tier_name, booking_ref, email, referral_source, status')
+        .eq('user_id', user.id)
+        .in('status', ['PENDING_VERIFICATION', 'VERIFIED']);
 
-      if (!allErr && typeof allCnt === 'number') totalOwned = allCnt;
-      if (!verErr && typeof verCnt === 'number') verifiedCount = Math.max(verifiedCount, verCnt);
+      if (!ownErr && Array.isArray(ownRows)) {
+        const owned = ownRows.filter((t) => isTicketOwnedByAccount(t, userEmail));
+        const ownVerified = owned.filter((t) => t.status === 'VERIFIED');
+        totalOwned = owned.length;
+        if (ownVerified.length > verifiedCount) {
+          verifiedCount = ownVerified.length;
+          verifiedAccountTickets = ownVerified;
+        }
+      }
 
       userBookedCount = Math.max(totalOwned, verifiedCount);
       userVerifiedPaidCount = verifiedCount;

@@ -31,10 +31,17 @@ as $$
   from public.tickets t
   where t.status = 'VERIFIED'
     and (
-      t.user_id = auth.uid()
-      or (
+      (
         coalesce(auth.jwt() ->> 'email', '') <> ''
         and lower(t.email) = lower(auth.jwt() ->> 'email')
+      )
+      or (
+        t.user_id = auth.uid()
+        and coalesce(upper(t.booking_ref), '') not like 'TEDX-SC-%'
+        and coalesce(upper(t.booking_ref), '') not like 'SC-%'
+        and coalesce(upper(t.booking_ref), '') not like 'TEDX-HS-%'
+        and lower(coalesce(t.referral_source, '')) not like '%sceene%'
+        and lower(coalesce(t.referral_source, '')) not like '%hostel%'
       )
     )
   order by t.created_at desc;

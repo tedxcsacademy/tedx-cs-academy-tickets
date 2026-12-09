@@ -1211,11 +1211,23 @@ export default {
         const orParts = [`user_id.eq.${user.id}`];
         if (userEmail) orParts.push(`email.ilike.${encodeURIComponent(userEmail)}`);
         const tRes = await fetch(
-          `${sbUrl}/rest/v1/tickets?or=(${orParts.join(',')})&status=eq.VERIFIED&select=id,ticket_id,full_name,tier_name,booking_ref,email`,
+          `${sbUrl}/rest/v1/tickets?or=(${orParts.join(',')})&status=eq.VERIFIED&select=id,ticket_id,full_name,tier_name,booking_ref,email,referral_source`,
           { headers: { apikey: sbSecret, Authorization: `Bearer ${sbSecret}` } }
         );
         const list = tRes.ok ? await tRes.json() : [];
-        const rows = Array.isArray(list) ? list : [];
+        const rows = (Array.isArray(list) ? list : []).filter((t) => {
+          const tEmail = String(t?.email || '').trim().toLowerCase();
+          if (userEmail && tEmail && tEmail === userEmail) return true;
+          const ref = String(t?.booking_ref || '').toUpperCase();
+          const rs = String(t?.referral_source || '').toLowerCase();
+          return !(
+            ref.startsWith('TEDX-SC-') ||
+            ref.startsWith('SC-') ||
+            ref.startsWith('TEDX-HS-') ||
+            rs.includes('sceene') ||
+            rs.includes('hostel')
+          );
+        });
         return json({ ok: true, verifiedCount: rows.length, tickets: rows });
       }
 
