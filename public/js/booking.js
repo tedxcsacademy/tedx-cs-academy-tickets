@@ -609,6 +609,19 @@ window.BookingApp = (() => {
         // fallback cleanly to Supabase RLS query below
       }
 
+      // 1b. Also check SECURITY DEFINER RPC get_my_verified_tickets (matches email OR user_id reliably)
+      if (verifiedCount === 0) {
+        try {
+          const { data: rpcTickets, error: rpcErr } = await SB.client.rpc('get_my_verified_tickets');
+          if (!rpcErr && Array.isArray(rpcTickets) && rpcTickets.length > 0) {
+            verifiedCount = rpcTickets.length;
+            verifiedAccountTickets = rpcTickets;
+          }
+        } catch {
+          // ignore if RPC not applied yet
+        }
+      }
+
       // 2. Also query Supabase directly for user's own pending + verified tickets
       const [{ count: allCnt, error: allErr }, { count: verCnt, error: verErr }] = await Promise.all([
         SB.client

@@ -1224,8 +1224,9 @@ window.AdminApp = (() => {
           body: JSON.stringify({ orders: parsedSceeneOrders, fallbackUid: currentUser?.id, sendEmails })
         });
         data = await res.json().catch(() => ({}));
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || `HTTP ${res.status}`);
+        const workerRowErr = (data.results || []).find((r) => r && r.ok === false);
+        if (!res.ok || data.ok === false || ((data.created || 0) === 0 && (data.duplicates || 0) === 0 && workerRowErr)) {
+          throw new Error(data.error || workerRowErr?.error || `HTTP ${res.status}`);
         }
       } catch (workerErr) {
         usedFallback = true;

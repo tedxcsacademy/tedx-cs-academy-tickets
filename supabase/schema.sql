@@ -124,14 +124,19 @@ create index if not exists idx_tickets_verified_unsent_email
   where status = 'VERIFIED' and email_sent_at is null;
 
 -- 3. Explicit Data API Grants
-grant usage on schema public to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
 grant select on public.settings to anon, authenticated;
 grant insert, update, delete on public.settings to authenticated;
+grant select, insert, update, delete on public.settings to service_role;
 
-grant select, insert, update, delete on public.bookings to authenticated;
-grant select, insert, update, delete on public.tickets to authenticated;
+grant select, insert, update, delete on public.bookings to authenticated, service_role;
+grant select, insert, update, delete on public.tickets to authenticated, service_role;
 grant select, insert on public.audit_logs to authenticated;
+grant select, insert, update, delete on public.audit_logs to service_role;
+grant select, insert, update, delete on public.private_config to service_role;
 grant select, delete on public.paise_holds to authenticated;
+grant select, insert, update, delete on public.paise_holds to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
 
 -- 4. Enable Row-Level Security on EVERY public table
 alter table public.settings enable row level security;
@@ -626,6 +631,35 @@ $$;
 
 revoke all on function public.admin_get_google_users() from public, anon;
 grant execute on function public.admin_get_google_users() to authenticated;
+
+create or replace function public.get_my_verified_tickets()
+returns table (
+  id bigint,
+  ticket_id text,
+  full_name text,
+  tier_name text,
+  booking_ref text,
+  email text
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select t.id, t.ticket_id, t.full_name, t.tier_name, t.booking_ref, t.email
+  from public.tickets t
+  where t.status = 'VERIFIED'
+    and (
+      t.user_id = auth.uid()
+      or (
+        coalesce(auth.jwt() ->> 'email', '') <> ''
+        and lower(t.email) = lower(auth.jwt() ->> 'email')
+      )
+    )
+  order by t.created_at desc;
+$$;
+
+revoke all on function public.get_my_verified_tickets() from public;
+grant execute on function public.get_my_verified_tickets() to authenticated, service_role;
 
 -- 6. Storage Bucket for Payment Screenshots & Bank QR Code
 insert into storage.buckets (id, name, public)
