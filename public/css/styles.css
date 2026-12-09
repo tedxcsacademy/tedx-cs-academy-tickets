@@ -3561,6 +3561,337 @@ table.data-table tr:hover td {
   }
 }
 
+/* Redesigned Sceene CSV Import Modal */
+.sceene-modal-shell {
+  display: grid;
+  gap: 14px;
+}
+
+.sceene-modal-desc {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.sceene-dropzone {
+  display: block;
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.03), rgba(10, 10, 15, 0.92));
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sceene-dropzone:hover,
+.sceene-dropzone.is-dragover {
+  border-color: var(--ted-red);
+  background: linear-gradient(155deg, rgba(235, 0, 40, 0.1), rgba(16, 16, 22, 0.96));
+  box-shadow: 0 0 0 3px rgba(235, 0, 40, 0.14);
+}
+
+.sceene-drop-prompt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sceene-drop-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: rgba(235, 0, 40, 0.14);
+  border: 1px solid rgba(235, 0, 40, 0.35);
+  color: #ff6b84;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sceene-drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sceene-drop-copy strong {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.sceene-drop-copy span {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.sceene-browse-link {
+  color: #ff6b84;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sceene-file-selected {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.sceene-file-badge {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #6ee7b7;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.sceene-file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sceene-file-info strong {
+  font-size: 0.92rem;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sceene-file-info span {
+  font-size: 0.78rem;
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.sceene-paste-details {
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+
+.sceene-paste-summary {
+  padding: 11px 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.sceene-paste-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sceene-paste-details[open] .sceene-paste-summary {
+  color: #ffffff;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sceene-paste-hint {
+  font-size: 0.74rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sceene-paste-body {
+  padding: 12px 15px 14px;
+}
+
+.sceene-csv-textarea {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  min-height: 92px;
+}
+
+.sceene-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sceene-stat-chip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sceene-stat-chip span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sceene-stat-chip strong {
+  font-size: 1.18rem;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.sceene-stat-chip--green {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.sceene-stat-chip--green strong {
+  color: #6ee7b7;
+}
+
+.sceene-stat-chip--amber {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.sceene-stat-chip--amber strong {
+  color: #fcd34d;
+}
+
+.sceene-preview-table-wrap {
+  max-height: 190px;
+  overflow: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-obsidian);
+}
+
+.sceene-row-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.sceene-row-tag {
+  font-size: 0.72rem;
+  color: #fbbf24;
+  margin-top: 2px;
+}
+
+.sceene-pill-muted {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.sceene-option-row {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.sceene-option-row input {
+  margin-top: 3px;
+}
+
+.sceene-option-row strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #ffffff;
+}
+
+.sceene-option-row span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.sceene-confirm-bar {
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sceene-confirm-note {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.sceene-alert {
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.sceene-alert--error {
+  background: var(--crimson-bg);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: #fca5a5;
+}
+
+.sceene-webhook-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+}
+
+.sceene-webhook-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sceene-webhook-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.sceene-webhook-url {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: #cbd5e1;
+  word-break: break-all;
+}
+
+@media (max-width: 600px) {
+  .sceene-confirm-bar .btn-success {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

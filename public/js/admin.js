@@ -971,36 +971,160 @@ window.AdminApp = (() => {
       .filter((o) => o.email || o.phone);
   }
 
+  /** Compute deterministic Sceene deduplication key stored in bookings.utr_number. */
+  function getSceeneDedupeKey(order) {
+    return order.order_id
+      ? `SCEENE-${order.order_id}`
+      : `SCEENE-${(order.email || order.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(order.amount || 0)}`;
+  }
+
+  function loadSceeneCsvFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const box = document.getElementById('sceene-csv-input');
+      if (box) box.value = String(ev.target?.result || '');
+      const fileChip = document.getElementById('sceene-file-selected');
+      const dropPrompt = document.getElementById('sceene-drop-prompt');
+      if (fileChip && dropPrompt) {
+        const nameEl = fileChip.querySelector('[data-file-name]');
+        const metaEl = fileChip.querySelector('[data-file-meta]');
+        const kb = file.size < 1024 ? `${file.size} B` : `${(file.size / 1024).toFixed(1)} KB`;
+        if (nameEl) nameEl.textContent = file.name;
+        if (metaEl) metaEl.textContent = `${kb} • CSV loaded`;
+        dropPrompt.style.display = 'none';
+        fileChip.style.display = 'flex';
+      }
+      previewSceeneImport();
+    };
+    reader.readAsText(file);
+  }
+
+  function clearSceeneCsv() {
+    const fileInput = document.getElementById('sceene-csv-file');
+    const box = document.getElementById('sceene-csv-input');
+    const outEl = document.getElementById('sceene-import-results');
+    const fileChip = document.getElementById('sceene-file-selected');
+    const dropPrompt = document.getElementById('sceene-drop-prompt');
+    if (fileInput) fileInput.value = '';
+    if (box) box.value = '';
+    if (outEl) outEl.innerHTML = '';
+    if (fileChip) fileChip.style.display = 'none';
+    if (dropPrompt) dropPrompt.style.display = 'flex';
+    parsedSceeneOrders = [];
+  }
+
   function openSceeneImportModal() {
     parsedSceeneOrders = [];
-    document.getElementById('modal-title').textContent = 'Import Sceene Orders → Issue Branded TEDx E-Tickets';
+    document.getElementById('modal-title').textContent = 'Import Sceene Guests';
     document.getElementById('modal-body').innerHTML = `
-      <p style="font-size:0.86rem;color:var(--text-secondary);margin-top:0;line-height:1.5;">
-        Upload the exported <strong>Guests / Orders CSV</strong> from your Sceene Organizer Dashboard (or paste rows below). Supports Sceene's exact CSV columns (<code>Name, Email, Phone, Status, Ticket, Registered At, Amount Paid (INR), Coupon...</code>) and skips duplicates automatically.
-      </p>
-      <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <input type="file" id="sceene-csv-file" accept=".csv,.txt,text/csv" class="input" style="max-width:300px;padding:7px;" />
-        <span style="font-size:0.76rem;color:var(--text-muted);">Webhook URL: <code>https://tedxcsacademy.com/api/webhooks/sceene</code></span>
+      <div class="sceene-modal-shell">
+        <div class="sceene-modal-intro">
+          <span class="tier-badge" style="margin:0 0 8px;">SCEENE ATTENDEE SYNC • AUTO-VERIFIED</span>
+          <p class="sceene-modal-desc">
+            Upload the exported <strong>Guests / Orders CSV</strong> from your Sceene Organizer Dashboard so verified attendees appear confirmed when signing in on <strong>tedxcsacademy.com</strong>. Duplicate and cancelled rows are skipped automatically.
+          </p>
+        </div>
+
+        <input type="file" id="sceene-csv-file" accept=".csv,.txt,text/csv" hidden />
+        <label for="sceene-csv-file" class="sceene-dropzone" id="sceene-dropzone">
+          <div id="sceene-drop-prompt" class="sceene-drop-prompt">
+            <div class="sceene-drop-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <div class="sceene-drop-copy">
+              <strong>Drop your Sceene Guests CSV here</strong>
+              <span>or <span class="sceene-browse-link">click to browse</span> • Accepts .csv / .txt</span>
+            </div>
+          </div>
+
+          <div id="sceene-file-selected" class="sceene-file-selected" style="display:none;">
+            <div class="sceene-file-badge" aria-hidden="true">CSV</div>
+            <div class="sceene-file-info">
+              <strong data-file-name>guests.csv</strong>
+              <span data-file-meta>Ready</span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="sceene-clear-file-btn">Clear ✕</button>
+          </div>
+        </label>
+
+        <details class="sceene-paste-details" id="sceene-paste-details">
+          <summary class="sceene-paste-summary">
+            <span>Or paste CSV rows manually</span>
+            <span class="sceene-paste-hint">Name, Email, Phone, Status, Ticket… ▾</span>
+          </summary>
+          <div class="sceene-paste-body">
+            <textarea id="sceene-csv-input" class="textarea sceene-csv-textarea" rows="4" placeholder="Paste raw Sceene CSV headers and guest rows here..."></textarea>
+            <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.previewSceeneImport()">Preview Pasted Rows</button>
+            </div>
+          </div>
+        </details>
+
+        <div id="sceene-import-results"></div>
+
+        <div class="sceene-webhook-bar">
+          <div class="sceene-webhook-info">
+            <span class="sceene-webhook-label">AUTO-SYNC WEBHOOK URL</span>
+            <code class="sceene-webhook-url" id="sceene-webhook-url">https://tedxcsacademy.com/api/webhooks/sceene</code>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="sceene-copy-webhook-btn">Copy URL</button>
+        </div>
       </div>
-      <textarea id="sceene-csv-input" class="textarea" rows="6" placeholder="Paste Sceene Guests CSV here or choose the .csv file above..."></textarea>
-      <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary" onclick="window.AdminApp.previewSceeneImport()">Preview Orders</button>
-        <button type="button" class="btn btn-secondary" onclick="window.AdminApp.closeModal()">Close</button>
-      </div>
-      <div id="sceene-import-results" style="margin-top:16px;"></div>
     `;
+
     const fileInput = document.getElementById('sceene-csv-file');
+    const dropzone = document.getElementById('sceene-dropzone');
+    const clearBtn = document.getElementById('sceene-clear-file-btn');
+    const copyBtn = document.getElementById('sceene-copy-webhook-btn');
+
     if (fileInput) {
       fileInput.addEventListener('change', (e) => {
         const f = e.target.files?.[0];
-        if (!f) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const box = document.getElementById('sceene-csv-input');
-          if (box) box.value = String(ev.target?.result || '');
-          previewSceeneImport();
-        };
-        reader.readAsText(f);
+        if (f) loadSceeneCsvFile(f);
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        clearSceeneCsv();
+      });
+    }
+    if (dropzone) {
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('is-dragover');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (f) loadSceeneCsvFile(f);
+      });
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const urlText = document.getElementById('sceene-webhook-url')?.textContent || 'https://tedxcsacademy.com/api/webhooks/sceene';
+        try {
+          await navigator.clipboard.writeText(urlText);
+          copyBtn.textContent = 'Copied ✓';
+          setTimeout(() => {
+            copyBtn.textContent = 'Copy URL';
+          }, 1800);
+        } catch {
+          toast('Copied URL: ' + urlText);
+        }
       });
     }
     document.getElementById('admin-modal').classList.add('open');
@@ -1014,22 +1138,29 @@ window.AdminApp = (() => {
       const activeOrders = orders.filter((o) => !o.isCancelled);
       parsedSceeneOrders = activeOrders;
       if (orders.length === 0) {
-        outEl.innerHTML = `<div style="color:var(--crimson);font-size:0.86rem;">No valid orders found. Make sure Email or Phone is present in the CSV.</div>`;
+        outEl.innerHTML = `<div class="sceene-alert sceene-alert--error">No valid guest rows found. Make sure CSV headers include Email or Phone.</div>`;
         return;
       }
 
       const existingUtrs = new Set((dashboardData?.bookings || []).map((b) => String(b.utr_number || '').toLowerCase()));
+      let readyCount = 0;
+      let dupCount = 0;
+      let cancelledCount = 0;
+
       const rowsHtml = orders
         .map((o) => {
-          const dedupeKey = o.order_id
-            ? `sceene-${o.order_id.toLowerCase()}`
-            : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
-          const isDup = existingUtrs.has(dedupeKey);
-          const statusPill = o.isCancelled
-            ? `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`
-            : isDup
-              ? '<span class="status-pill status-REJECTED">Already Imported</span>'
-              : '<span class="status-pill status-VERIFIED">Ready</span>';
+          const isDup = existingUtrs.has(getSceeneDedupeKey(o).toLowerCase());
+          let statusPill = '';
+          if (o.isCancelled) {
+            cancelledCount++;
+            statusPill = `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`;
+          } else if (isDup) {
+            dupCount++;
+            statusPill = '<span class="status-pill sceene-pill-muted">Already Synced</span>';
+          } else {
+            readyCount++;
+            statusPill = '<span class="status-pill status-VERIFIED">Ready</span>';
+          }
           const metaExtra = [
             o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
             o.booked_by ? `By: ${escapeHtml(o.booked_by)}` : ''
@@ -1038,43 +1169,63 @@ window.AdminApp = (() => {
             .join(' • ');
           return `
             <tr>
-              <td><strong>${escapeHtml(o.name)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.email || o.phone)}</span></td>
-              <td>${o.quantity}× ${escapeHtml(o.tier_name)}${metaExtra ? `<br/><span style="font-size:0.72rem;color:#fbbf24;">${metaExtra}</span>` : ''}</td>
-              <td style="font-family:var(--font-mono);">${formatINR(o.amount)}</td>
+              <td>
+                <strong>${escapeHtml(o.name)}</strong>
+                <div class="sceene-row-sub">${escapeHtml(o.email || o.phone)}</div>
+              </td>
+              <td>
+                <span>${o.quantity}× ${escapeHtml(o.tier_name)}</span>
+                ${metaExtra ? `<div class="sceene-row-tag">${metaExtra}</div>` : ''}
+              </td>
+              <td style="font-family:var(--font-mono);white-space:nowrap;">${formatINR(o.amount)}</td>
               <td>${statusPill}</td>
             </tr>
           `;
         })
         .join('');
 
-      const readyCount = activeOrders.filter((o) => {
-        const k = o.order_id
-          ? `sceene-${o.order_id.toLowerCase()}`
-          : `sceene-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18).toLowerCase()}-${Math.round(o.amount)}`;
-        return !existingUtrs.has(k);
-      }).length;
-
       outEl.innerHTML = `
-        <div style="font-weight:700;font-size:0.86rem;margin-bottom:8px;color:#6ee7b7;">Parsed ${orders.length} row(s) (${readyCount} new ready to issue):</div>
-        <div class="table-wrap" style="max-height:240px;overflow:auto;">
+        <div class="sceene-preview-stats">
+          <div class="sceene-stat-chip">
+            <span>Total Parsed</span>
+            <strong>${orders.length}</strong>
+          </div>
+          <div class="sceene-stat-chip sceene-stat-chip--green">
+            <span>Ready to Import</span>
+            <strong>${readyCount}</strong>
+          </div>
+          <div class="sceene-stat-chip">
+            <span>Duplicates</span>
+            <strong>${dupCount}</strong>
+          </div>
+          ${cancelledCount > 0 ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Skipped</span><strong>${cancelledCount}</strong></div>` : ''}
+        </div>
+
+        <div class="table-wrap sceene-preview-table-wrap">
           <table class="data-table">
-            <thead><tr><th>Buyer</th><th>Pass</th><th>Amount</th><th>Status</th></tr></thead>
+            <thead><tr><th>Guest</th><th>Pass</th><th>Paid</th><th>Status</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>
-        <div style="margin-top:10px;display:flex;align-items:center;gap:8px;font-size:0.82rem;color:var(--text-secondary);">
+
+        <label class="sceene-option-row" for="sceene-send-emails">
           <input type="checkbox" id="sceene-send-emails" />
-          <label for="sceene-send-emails" style="margin:0;cursor:pointer;">Also email branded TEDx PNG passes (leave unchecked if Sceene app handles verification)</label>
-        </div>
-        <div style="margin-top:12px;">
-          <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${activeOrders.length === 0 ? 'disabled' : ''}>
-            ✓ Import Verified Sceene Orders
+          <div>
+            <strong>Also email TEDx confirmation pass</strong>
+            <span>Leave unchecked when Sceene sends attendees their own QR pass.</span>
+          </div>
+        </label>
+
+        <div class="sceene-confirm-bar">
+          <span class="sceene-confirm-note">${readyCount > 0 ? `${readyCount} guest${readyCount === 1 ? '' : 's'} ready to verify.` : 'All valid guests are already verified.'}</span>
+          <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${readyCount === 0 ? 'disabled' : ''}>
+            ✓ Sync ${readyCount} Confirmed Guest${readyCount === 1 ? '' : 's'}
           </button>
         </div>
       `;
     } catch (err) {
       if (outEl) {
-        outEl.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.84rem;">Preview error: ${escapeHtml(err.message || String(err))}</div>`;
+        outEl.innerHTML = `<div class="sceene-alert sceene-alert--error">Preview error: ${escapeHtml(err.message || String(err))}</div>`;
       }
     }
   }
@@ -1088,9 +1239,7 @@ window.AdminApp = (() => {
     const now = new Date().toISOString();
 
     for (const o of orders) {
-      const dedupeKey = o.order_id
-        ? `SCEENE-${o.order_id}`
-        : `SCEENE-${(o.email || o.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(o.amount || 0)}`;
+      const dedupeKey = getSceeneDedupeKey(o);
       if (existingUtrs.has(dedupeKey.toLowerCase())) {
         duplicates++;
         continue;
@@ -1264,7 +1413,7 @@ window.AdminApp = (() => {
       }
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '✓ Import Verified Sceene Orders';
+        btn.textContent = '✓ Retry Sync Confirmed Guests';
       }
     }
   }
