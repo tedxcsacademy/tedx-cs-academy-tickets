@@ -433,8 +433,35 @@ window.AdminApp = (() => {
     switchTab('database');
   }
 
+  /** Recompute each signed-in account's true booking/ticket counts excluding admin-fallback Sceene/Hostel rows. */
+  function getGoogleUsersWithTrueCounts() {
+    const rawList = Array.isArray(googleUsersList) ? googleUsersList : [];
+    const allBookings = dashboardData?.bookings || [];
+    const allTickets = dashboardData?.tickets || [];
+    return rawList.map((u) => {
+      const uEmail = String(u.email || '').trim().toLowerCase();
+      const ownedBookings = allBookings.filter((b) => {
+        const bEmail = String(b.primary_email || '').trim().toLowerCase();
+        if (uEmail && bEmail && bEmail === uEmail) return true;
+        return b.user_id === u.user_id && getBookingSource(b) === 'UPI_MANUAL';
+      });
+      const ownedTickets = allTickets.filter((t) => {
+        const tEmail = String(t.email || '').trim().toLowerCase();
+        if (uEmail && tEmail && tEmail === uEmail) return true;
+        return t.user_id === u.user_id && getTicketSource(t) === 'UPI_MANUAL';
+      });
+      return {
+        ...u,
+        bookings_count: ownedBookings.length,
+        verified_bookings: ownedBookings.filter((b) => b.status === 'VERIFIED').length,
+        pending_bookings: ownedBookings.filter((b) => b.status === 'PENDING_VERIFICATION').length,
+        active_tickets: ownedTickets.filter((t) => t.status === 'PENDING_VERIFICATION' || t.status === 'VERIFIED').length
+      };
+    });
+  }
+
   function renderGoogleUsers() {
-    const list = Array.isArray(googleUsersList) ? googleUsersList : [];
+    const list = getGoogleUsersWithTrueCounts();
     const pill = document.getElementById('users-count-pill');
     if (pill) pill.textContent = list.length;
 
@@ -547,7 +574,7 @@ window.AdminApp = (() => {
   }
 
   function downloadUsersExport() {
-    const rows = Array.isArray(googleUsersList) ? googleUsersList : [];
+    const rows = getGoogleUsersWithTrueCounts();
     const headers = [
       'email', 'full_name', 'provider', 'bookings_count',
       'verified_bookings', 'pending_bookings', 'active_tickets',

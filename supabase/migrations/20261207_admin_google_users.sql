@@ -28,22 +28,6 @@ begin
   end if;
 
   return query
-  with bk as (
-    select
-      b.user_id,
-      count(*)::bigint as bookings_count,
-      count(*) filter (where b.status = 'VERIFIED')::bigint as verified_bookings,
-      count(*) filter (where b.status = 'PENDING_VERIFICATION')::bigint as pending_bookings
-    from public.bookings b
-    group by b.user_id
-  ),
-  tk as (
-    select
-      t.user_id,
-      count(*) filter (where t.status in ('PENDING_VERIFICATION', 'VERIFIED'))::bigint as active_tickets
-    from public.tickets t
-    group by t.user_id
-  )
   select
     u.id as user_id,
     u.email::text as email,
@@ -52,14 +36,62 @@ begin
     coalesce(u.raw_app_meta_data ->> 'provider', 'google')::text as provider,
     u.created_at,
     u.last_sign_in_at,
-    coalesce(bk.bookings_count, 0)::bigint as bookings_count,
-    coalesce(bk.verified_bookings, 0)::bigint as verified_bookings,
-    coalesce(bk.pending_bookings, 0)::bigint as pending_bookings,
-    coalesce(tk.active_tickets, 0)::bigint as active_tickets,
+    (
+      select count(*)::bigint from public.bookings b
+      where lower(coalesce(b.primary_email, '')) = lower(coalesce(u.email, ''))
+         or (
+           b.user_id = u.id
+           and coalesce(upper(b.payment_method), '') not in ('SCEENE', 'HOSTEL_BULK')
+           and coalesce(upper(b.booking_ref), '') not like 'TEDX-SC-%'
+           and coalesce(upper(b.booking_ref), '') not like 'SC-%'
+           and coalesce(upper(b.booking_ref), '') not like 'TEDX-HS-%'
+         )
+    ) as bookings_count,
+    (
+      select count(*)::bigint from public.bookings b
+      where b.status = 'VERIFIED'
+        and (
+          lower(coalesce(b.primary_email, '')) = lower(coalesce(u.email, ''))
+          or (
+            b.user_id = u.id
+            and coalesce(upper(b.payment_method), '') not in ('SCEENE', 'HOSTEL_BULK')
+            and coalesce(upper(b.booking_ref), '') not like 'TEDX-SC-%'
+            and coalesce(upper(b.booking_ref), '') not like 'SC-%'
+            and coalesce(upper(b.booking_ref), '') not like 'TEDX-HS-%'
+          )
+        )
+    ) as verified_bookings,
+    (
+      select count(*)::bigint from public.bookings b
+      where b.status = 'PENDING_VERIFICATION'
+        and (
+          lower(coalesce(b.primary_email, '')) = lower(coalesce(u.email, ''))
+          or (
+            b.user_id = u.id
+            and coalesce(upper(b.payment_method), '') not in ('SCEENE', 'HOSTEL_BULK')
+            and coalesce(upper(b.booking_ref), '') not like 'TEDX-SC-%'
+            and coalesce(upper(b.booking_ref), '') not like 'SC-%'
+            and coalesce(upper(b.booking_ref), '') not like 'TEDX-HS-%'
+          )
+        )
+    ) as pending_bookings,
+    (
+      select count(*)::bigint from public.tickets t
+      where t.status in ('PENDING_VERIFICATION', 'VERIFIED')
+        and (
+          lower(coalesce(t.email, '')) = lower(coalesce(u.email, ''))
+          or (
+            t.user_id = u.id
+            and coalesce(upper(t.booking_ref), '') not like 'TEDX-SC-%'
+            and coalesce(upper(t.booking_ref), '') not like 'SC-%'
+            and coalesce(upper(t.booking_ref), '') not like 'TEDX-HS-%'
+            and lower(coalesce(t.referral_source, '')) not like '%sceene%'
+            and lower(coalesce(t.referral_source, '')) not like '%hostel%'
+          )
+        )
+    ) as active_tickets,
     case when h.expires_at > now() then h.total_amount else null::numeric end as active_hold_amount
   from auth.users u
-  left join bk on bk.user_id = u.id
-  left join tk on tk.user_id = u.id
   left join public.paise_holds h on h.user_id = u.id
   where u.deleted_at is null
   order by coalesce(u.last_sign_in_at, u.created_at) desc;
