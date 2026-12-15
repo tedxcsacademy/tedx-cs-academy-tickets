@@ -584,13 +584,17 @@ window.BookingApp = (() => {
     const ticketEmail = String(t?.email || '').trim().toLowerCase();
     if (acctEmail && ticketEmail && ticketEmail === acctEmail) return true;
     const ref = String(t?.booking_ref || '').toUpperCase();
+    const tid = String(t?.ticket_id || '').toUpperCase();
     const rs = String(t?.referral_source || '').toLowerCase();
     const isAdminIssuedBatch =
       ref.startsWith('TEDX-SC-') ||
       ref.startsWith('SC-') ||
       ref.startsWith('TEDX-HS-') ||
+      ref.startsWith('TEDX-LN-') ||
+      tid.startsWith('TEDXLUNCH') ||
       rs.includes('sceene') ||
-      rs.includes('hostel');
+      rs.includes('hostel') ||
+      rs.includes('lunch');
     return !isAdminIssuedBatch;
   }
 

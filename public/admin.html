@@ -83,6 +83,13 @@
           </div>
           <span style="color:var(--green);font-weight:900;font-size:1.1rem;">→</span>
         </button>
+        <button type="button" class="admin-quick-card admin-quick-card--amber" onclick="window.AdminApp.switchTab('lunch'); document.getElementById('lunch-batch-group')?.focus();">
+          <div>
+            <div class="admin-quick-title">🍽 Lunch Coupons (10 / A4)</div>
+            <div class="admin-quick-sub">Bulk generate unique QR meal coupons, save 10 side-by-side on 1 A4 PDF &amp; verify</div>
+          </div>
+          <span style="color:#fbbf24;font-weight:900;font-size:1.1rem;">→</span>
+        </button>
         <button type="button" class="admin-quick-card admin-quick-card--blue" onclick="window.AdminApp.switchTab('scanner')">
           <div>
             <div class="admin-quick-title">📷 Registration Desk Scanner</div>
@@ -96,6 +103,9 @@
       <div class="tabs-bar">
         <button type="button" class="tab-btn active" data-tab="hostel" onclick="window.AdminApp.switchTab('hostel')">
           🏫 Hostel Bulk &amp; Print <span id="hostel-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="lunch" onclick="window.AdminApp.switchTab('lunch')">
+          🍽 Lunch Coupons <span id="lunch-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
         </button>
         <button type="button" class="tab-btn" data-tab="payments" onclick="window.AdminApp.switchTab('payments')">
           🎟 Sceene &amp; Orders <span id="pending-count-pill" style="margin-left:6px;background:rgba(0,0,0,0.28);padding:2px 8px;border-radius:999px;font-size:0.75rem;">0</span>
@@ -168,6 +178,71 @@
         </div>
       </section>
 
+      <!-- TAB 1B: UNIQUE LUNCH COUPONS (10 PER A4 PDF SIDE BY SIDE) -->
+      <section id="tab-lunch" class="admin-tab-panel" style="display:none;">
+        <div class="hostel-workspace-grid">
+          <div class="bank-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="tier-badge" style="margin-bottom:6px;color:#fcd34d;border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.14);">DINING COUNTER • 10 COUPONS PER A4</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Generate Unique Lunch Coupons</h2>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.printAllLunchCoupons()">🖨 Save All Coupons PDF</button>
+            </div>
+            <p style="margin:0 0 14px;font-size:0.85rem;color:var(--text-secondary);line-height:1.5;">
+              Generate unique single-use QR Lunch Coupons (<strong>TEDXLUNCH-26-XXXXXX</strong>), print <strong>10 side-by-side (2 × 5)</strong> on one A4 PDF page, and scan them live to mark redeemed.
+            </p>
+            <div class="form-grid" style="margin-bottom:14px;">
+              <div class="field">
+                <label for="lunch-batch-group">Batch / Event Meal Group *</label>
+                <input id="lunch-batch-group" class="input" value="TEDx Official Lunch" placeholder="e.g. TEDx Official Lunch" />
+              </div>
+              <div class="field">
+                <label for="lunch-meal-label">Coupon Type / Meal *</label>
+                <input id="lunch-meal-label" class="input" value="Official Lunch Coupon" placeholder="e.g. Veg Lunch • Refreshments" />
+              </div>
+              <div class="field">
+                <label for="lunch-start-num">Starting #</label>
+                <input id="lunch-start-num" type="number" min="1" max="1000" value="1" class="input" />
+              </div>
+              <div class="field">
+                <label for="lunch-coupon-count">Coupon Count (1–200) *</label>
+                <input id="lunch-coupon-count" type="number" min="1" max="200" value="10" class="input" />
+                <div class="lunch-count-presets">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lunch-coupon-count').value='10'">10 (1 A4)</button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lunch-coupon-count').value='20'">20 (2 A4)</button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lunch-coupon-count').value='50'">50 (5 A4)</button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lunch-coupon-count').value='100'">100 (10 A4)</button>
+                </div>
+              </div>
+              <div class="field col-span-full">
+                <label for="lunch-custom-names">Optional Custom Coupon Labels (one per line, overrides Count — e.g. <code>Speaker Lunch #1</code>)</label>
+                <textarea id="lunch-custom-names" class="textarea" rows="2" placeholder="Leave blank for numbered coupons (LUNCH COUPON #01, #02...)"></textarea>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-primary" id="lunch-gen-btn" onclick="window.AdminApp.submitLunchCouponGenerate()">
+                🍽 Generate Unique Lunch Coupons
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="window.AdminApp.switchTab('scanner')">📷 Scan &amp; Verify Coupons →</button>
+            </div>
+            <div id="lunch-gen-output" style="margin-top:16px;"></div>
+          </div>
+
+          <div class="bank-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="tier-badge" style="margin-bottom:6px;">LUNCH INVENTORY &amp; REDEMPTION</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Created Coupon Batches</h2>
+              </div>
+            </div>
+            <div id="lunch-batches-list" style="display:grid;gap:12px;">
+              <div style="color:var(--text-muted);font-size:0.86rem;padding:14px 0;">Loading lunch coupon batches...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 2: ORDERS & SCEENE SYNC -->
       <section id="tab-payments" class="admin-tab-panel" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
@@ -212,6 +287,7 @@
           <select id="db-filter-source" class="select" style="width:175px;">
             <option value="ALL">All Sources</option>
             <option value="HOSTEL_BULK">Hostel Bulk Passes</option>
+            <option value="LUNCH_COUPON">Lunch Coupons</option>
             <option value="SCEENE">Sceene Imports</option>
             <option value="UPI_MANUAL">Direct UPI Checkout</option>
           </select>
@@ -269,8 +345,8 @@
           <div class="bank-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
               <div>
-                <span class="tier-badge" style="margin-bottom:6px;">REGISTRATION DESK &amp; GATE VERIFIER</span>
-                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Scan Printed Hostel QR Pass</h2>
+                <span class="tier-badge" style="margin-bottom:6px;">REGISTRATION DESK &amp; LUNCH VERIFIER</span>
+                <h2 style="margin:0;font-size:1.25rem;font-weight:800;">Scan Hostel Pass or Lunch Coupon</h2>
               </div>
             </div>
 
@@ -315,8 +391,8 @@
 
             <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border-subtle);">
               <form id="gate-scan-form" style="display:flex;gap:10px;flex-wrap:wrap;">
-                <input id="gate-code-input" class="input" style="flex:1;min-width:190px;font-family:var(--font-mono);" placeholder="TEDXCSA-26-XXXXXX or scan barcode" autofocus />
-                <button type="submit" class="btn btn-primary">Verify Pass</button>
+                <input id="gate-code-input" class="input" style="flex:1;min-width:190px;font-family:var(--font-mono);" placeholder="TEDXCSA-26-XXX or TEDXLUNCH-26-XXX" autofocus />
+                <button type="submit" class="btn btn-primary">Verify Pass / Coupon</button>
               </form>
             </div>
           </div>

@@ -40,8 +40,11 @@ as $$
         and coalesce(upper(t.booking_ref), '') not like 'TEDX-SC-%'
         and coalesce(upper(t.booking_ref), '') not like 'SC-%'
         and coalesce(upper(t.booking_ref), '') not like 'TEDX-HS-%'
+        and coalesce(upper(t.booking_ref), '') not like 'TEDX-LN-%'
+        and coalesce(upper(t.ticket_id), '') not like 'TEDXLUNCH%'
         and lower(coalesce(t.referral_source, '')) not like '%sceene%'
         and lower(coalesce(t.referral_source, '')) not like '%hostel%'
+        and lower(coalesce(t.referral_source, '')) not like '%lunch%'
       )
     )
   order by t.created_at desc;
