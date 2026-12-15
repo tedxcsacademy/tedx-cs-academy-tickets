@@ -47,12 +47,18 @@ window.AdminApp = (() => {
     const session = await SB.getSession();
     await handleAuth(session?.user || null);
 
-    SB.client.auth.onAuthStateChange(async (_event, nextSession) => {
+    SB.client.auth.onAuthStateChange(async (event, nextSession) => {
+      if (event === 'INITIAL_SESSION') return;
       await handleAuth(nextSession?.user || null);
     });
   }
 
+  let lastAdminAuthKey;
+
   async function handleAuth(user) {
+    const authKey = user ? `${user.id}:${user.email || ''}` : 'guest';
+    if (authKey === lastAdminAuthKey) return;
+    lastAdminAuthKey = authKey;
     currentUser = user;
     SB.renderNavUserChip(user, 'nav-user-slot');
 
@@ -169,6 +175,7 @@ window.AdminApp = (() => {
       const dietaryBreakdown = {};
 
       for (const t of tickets) {
+        if (getTicketSource(t) === 'LUNCH_COUPON') continue;
         if (t.status === 'VERIFIED') verifiedTickets++;
         if (t.status === 'PENDING_VERIFICATION') pendingTickets++;
         if (t.checked_in) checkedInCount++;
@@ -2672,19 +2679,24 @@ window.AdminApp = (() => {
     }
 
     listEl.innerHTML = recent
-      .map(
-        (t) => `
+      .map((t) => {
+        const isLunch = getTicketSource(t) === 'LUNCH_COUPON';
+        const pillStyle = isLunch
+          ? 'font-size:0.68rem;background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.45);'
+          : 'font-size:0.68rem;';
+        const pillText = isLunch ? '🍽 Lunch' : '● Checked In';
+        return `
         <div class="scan-recent-item">
           <div>
             <div style="font-weight:700;color:#fff;">${escapeHtml(t.full_name)}</div>
             <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);">${escapeHtml(t.ticket_id)}</div>
           </div>
           <div style="text-align:right;">
-            <span class="status-pill status-CHECKED_IN" style="font-size:0.68rem;">● Checked In</span>
+            <span class="status-pill status-CHECKED_IN" style="${pillStyle}">${pillText}</span>
             <div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">${new Date(t.checked_in_at).toLocaleTimeString('en-IN')}</div>
           </div>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
   }
 

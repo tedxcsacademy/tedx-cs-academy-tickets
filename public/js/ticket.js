@@ -29,12 +29,18 @@ window.TicketApp = (() => {
     const session = await SB.getSession();
     await handleAuth(session?.user || null);
 
-    SB.client.auth.onAuthStateChange(async (_ev, nextSession) => {
+    SB.client.auth.onAuthStateChange(async (ev, nextSession) => {
+      if (ev === 'INITIAL_SESSION') return;
       await handleAuth(nextSession?.user || null);
     });
   }
 
+  let lastTicketAuthKey;
+
   async function handleAuth(user) {
+    const authKey = user ? `${user.id}:${user.email || ''}` : 'guest';
+    if (authKey === lastTicketAuthKey) return;
+    lastTicketAuthKey = authKey;
     currentUser = user;
     SB.renderNavUserChip(user, 'nav-user-slot');
 

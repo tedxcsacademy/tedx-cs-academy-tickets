@@ -362,19 +362,25 @@ window.BookingApp = (() => {
   async function init() {
     try {
       const sessionPromise = SB.getSession();
+      const configPromise = loadConfigFromSupabaseOrApi();
       checkSceeneReturnParam();
 
-      SB.client.auth.onAuthStateChange((_event, nextSession) => {
+      SB.client.auth.onAuthStateChange((event, nextSession) => {
+        if (event === 'INITIAL_SESSION') return;
         applyAuthState(nextSession?.user || null);
       });
 
-      const initialSession = await sessionPromise;
-      applyAuthState(initialSession?.user || null);
-
-      config = await loadConfigFromSupabaseOrApi();
+      const [initialSession, loadedConfig] = await Promise.all([sessionPromise, configPromise]);
+      config = loadedConfig;
       renderEventMeta();
       renderTiers();
-      initStep1Controls();
+
+      const bookingShell = document.getElementById('booking-shell');
+      if (bookingShell && bookingShell.style.display !== 'none') {
+        initStep1Controls();
+      }
+
+      applyAuthState(initialSession?.user || null);
       initDropzone();
       setDefaultPayDate();
       for (const id of ['pay-utr', 'pay-date', 'pay-note']) {
@@ -824,7 +830,12 @@ window.BookingApp = (() => {
     }
   }
 
+  let lastAppliedAuthKey;
+
   function applyAuthState(user) {
+    const authKey = user ? `${user.id}:${user.email || ''}` : 'guest';
+    if (authKey === lastAppliedAuthKey) return;
+    lastAppliedAuthKey = authKey;
     currentUser = user;
     const navSlot = document.getElementById('nav-user-slot');
     if (navSlot) {
@@ -988,17 +999,58 @@ window.BookingApp = (() => {
       }
     }
 
+    renderHeroPricingSummary(config?.tiers || []);
     startCountdown(ev.dateISO || '2026-12-18');
+  }
+
+  function formatTierDateRange(tier) {
+    if (!tier?.saleStart || !tier?.saleEnd) return '';
+    const fmt = (iso) =>
+      new Date(iso).toLocaleDateString('en-IN', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Asia/Kolkata',
+      });
+    return ` (${fmt(tier.saleStart)} – ${fmt(tier.saleEnd)})`;
+  }
+
+  function renderHeroPricingSummary(tiers) {
+    const box = document.getElementById('hero-pricing-summary');
+    if (!box || !Array.isArray(tiers) || tiers.length === 0) return;
+    const rows = tiers
+      .filter((t) => t.active !== false)
+      .map((t) => {
+        const st = getTierWindowState(t);
+        const ended = st.state === 'ENDED';
+        const priceStr = formatINR(t.price);
+        const label = `${escapeHtml(t.name)}${escapeHtml(formatTierDateRange(t))}`;
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;${ended ? 'opacity:0.65;' : ''}">
+            <span style="color:${ended ? 'var(--text-muted)' : 'var(--text-secondary)'};font-weight:${st.open ? '700' : '600'};${ended ? 'text-decoration:line-through;' : ''}">${label}</span>
+            <strong style="color:${st.open ? '#ff5d77' : ended ? 'var(--text-muted)' : '#ffffff'};${ended ? 'text-decoration:line-through;' : ''}">${priceStr}</strong>
+          </div>`;
+      })
+      .join('');
+    box.innerHTML = `
+      ${rows}
+      <div style="font-size:0.73rem;color:var(--text-muted);border-top:1px dashed var(--border-subtle);padding-top:6px;">
+        * Prices shown are without taxes &amp; platform fees.
+      </div>`;
   }
 
   function startCountdown(dateISO) {
     if (countdownInterval) clearInterval(countdownInterval);
+    const cdDays = document.getElementById('cd-days');
+    const cdHours = document.getElementById('cd-hours');
+    const cdMins = document.getElementById('cd-mins');
+    const cdSecs = document.getElementById('cd-secs');
+    if (!cdDays && !cdHours && !cdMins && !cdSecs) return;
     const target = new Date(`${dateISO}T08:15:00+05:30`).getTime();
     const tick = () => {
       const diff = target - Date.now();
       if (Number.isNaN(diff) || diff <= 0) {
-        ['cd-days', 'cd-hours', 'cd-mins', 'cd-secs'].forEach((id) => {
-          document.getElementById(id).textContent = '00';
+        [cdDays, cdHours, cdMins, cdSecs].forEach((el) => {
+          if (el) el.textContent = '00';
         });
         return;
       }
@@ -1006,10 +1058,10 @@ window.BookingApp = (() => {
       const h = Math.floor((diff % 86400000) / 3600000);
       const m = Math.floor((diff % 3600000) / 60000);
       const s = Math.floor((diff % 60000) / 1000);
-      document.getElementById('cd-days').textContent = String(d).padStart(2, '0');
-      document.getElementById('cd-hours').textContent = String(h).padStart(2, '0');
-      document.getElementById('cd-mins').textContent = String(m).padStart(2, '0');
-      document.getElementById('cd-secs').textContent = String(s).padStart(2, '0');
+      if (cdDays) cdDays.textContent = String(d).padStart(2, '0');
+      if (cdHours) cdHours.textContent = String(h).padStart(2, '0');
+      if (cdMins) cdMins.textContent = String(m).padStart(2, '0');
+      if (cdSecs) cdSecs.textContent = String(s).padStart(2, '0');
     };
     tick();
     countdownInterval = setInterval(tick, 1000);
@@ -2658,10 +2710,30 @@ window.BookingApp = (() => {
     const intro = document.getElementById('tedx-intro');
     const skipBtn = document.getElementById('skip-intro-btn');
     let closed = false;
+    let alreadySeen = false;
+    try {
+      alreadySeen = window.sessionStorage?.getItem('tedx_intro_seen') === '1';
+    } catch {
+      // ignore storage access issues
+    }
 
-    const finishIntro = () => {
+    const markIntroSeen = () => {
+      try {
+        window.sessionStorage?.setItem('tedx_intro_seen', '1');
+      } catch {
+        // ignore storage access issues
+      }
+    };
+
+    const finishIntro = (immediate = false) => {
       if (closed) return;
       closed = true;
+      markIntroSeen();
+      if (immediate) {
+        if (intro) intro.style.display = 'none';
+        document.body.classList.add('intro-ready');
+        return;
+      }
       if (intro) intro.classList.add('is-leaving');
       document.body.classList.add('intro-ready');
       setTimeout(() => {
@@ -2669,11 +2741,16 @@ window.BookingApp = (() => {
       }, 650);
     };
 
-    if (!intro || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finishIntro();
+    if (
+      !intro ||
+      alreadySeen ||
+      pendingSceeneRedirect ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      finishIntro(true);
     } else {
-      if (skipBtn) skipBtn.addEventListener('click', finishIntro);
-      setTimeout(finishIntro, 2250);
+      if (skipBtn) skipBtn.addEventListener('click', () => finishIntro(false));
+      setTimeout(() => finishIntro(false), 1450);
     }
 
     const revealTargets = document.querySelectorAll('.reveal-on-scroll, .section, .speaker-card, .venue-card, .booking-panel, .faq-item');

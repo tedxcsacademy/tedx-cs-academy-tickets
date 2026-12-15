@@ -152,10 +152,10 @@
           },
           {
             "@type": "Question",
-            "name": "How do I get and verify my E-Ticket after paying?",
+            "name": "How do I register and get my E-Ticket?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sign in with Google, fill out your attendee details, and scan the exact-amount UPI QR code. Once confirmed, your E-Ticket switches to Verified Pass status and can be printed or downloaded as a PNG anytime from the My E-Ticket page."
+              "text": "Sign in with Google on tedxcsacademy.com and click Register for Event to complete your booking on our official ticketing partner Sceene (sceene.in/tedx-cs-academy-tickets). Sceene sends your instant QR pass via email and WhatsApp/SMS, and your verified registration status syncs automatically with your signed-in account."
             }
           },
           {
@@ -163,7 +163,7 @@
             "name": "What should I bring on the day of the event?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Please bring a printed copy or mobile PNG or screenshot of your Verified E-Ticket with the barcode and QR code clearly visible for quick check-in at CS Hall."
+              "text": "Bring your Sceene QR pass on your phone (or a printed hostel pass for residential students) along with a valid student or school ID for smooth gate check-in at CS Hall starting at 08:30 AM."
             }
           }
         ]
@@ -306,14 +306,14 @@
           <div class="countdown-cell"><span class="countdown-val" id="cd-secs">--</span><span class="countdown-lbl">Secs</span></div>
         </div>
 
-        <div style="display:grid;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border-subtle);font-size:0.84rem;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:var(--text-secondary);font-weight:600;">Early Bird (Dec 6 – Dec 12)</span>
-            <strong style="color:#ff5d77;">₹1,199</strong>
+        <div id="hero-pricing-summary" style="display:grid;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border-subtle);font-size:0.84rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;opacity:0.65;">
+            <span style="color:var(--text-muted);font-weight:600;text-decoration:line-through;">Early Bird (Dec 6 – Dec 12)</span>
+            <strong style="color:var(--text-muted);text-decoration:line-through;">₹1,199</strong>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:var(--text-secondary);font-weight:600;">Regular Pass (Dec 13 – Dec 17)</span>
-            <strong>₹1,399</strong>
+            <span style="color:var(--text-secondary);font-weight:700;">Regular Pass (Dec 13 – Dec 17)</span>
+            <strong style="color:#ff5d77;">₹1,399</strong>
           </div>
           <div style="font-size:0.73rem;color:var(--text-muted);border-top:1px dashed var(--border-subtle);padding-top:6px;">
             * Prices shown are without taxes &amp; platform fees.
@@ -339,7 +339,7 @@
       <div class="speakers-grid">
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.04s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/rajesh-bhat.jpg?v=2" alt="Mr. Rajesh Bhat" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/rajesh-bhat.jpg?v=2" alt="Mr. Rajesh Bhat" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Social Entrepreneur</span>
@@ -352,7 +352,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.10s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/g-karthikeyan.jpg" alt="Mr. G. Karthikeyan" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/g-karthikeyan.jpg" alt="Mr. G. Karthikeyan" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Psychologist &amp; Founder</span>
@@ -365,7 +365,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.16s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/ashwin-nithish.jpg" alt="Dr. Ashwin Nithish" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/ashwin-nithish.jpg" alt="Dr. Ashwin Nithish" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Environmentalist &amp; Author</span>
@@ -378,7 +378,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.22s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/milda-david.jpg" alt="Dr. Milda David" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/milda-david.jpg" alt="Dr. Milda David" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Conservation Ecologist</span>
@@ -391,7 +391,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.08s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/ashwin-ragav.jpg" alt="Mr. Ashwin Ragav" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/ashwin-ragav.jpg" alt="Mr. Ashwin Ragav" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Cybersecurity Director</span>
@@ -404,7 +404,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.14s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/preyeamvadha-r.jpg" alt="Dr. Preyeamvadha R" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/preyeamvadha-r.jpg" alt="Dr. Preyeamvadha R" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Pediatrics &amp; Neonatology</span>
@@ -417,7 +417,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.20s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/akshaya-chandrasekaran.jpg" alt="Ms. Akshaya Chandrasekaran" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/akshaya-chandrasekaran.jpg" alt="Ms. Akshaya Chandrasekaran" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Finance &amp; Leadership</span>
@@ -430,7 +430,7 @@
 
         <article class="speaker-card reveal-on-scroll" style="transition-delay:0.26s;">
           <div class="speaker-photo-wrap">
-            <img class="speaker-photo" src="/images/speakers/shravanthika-lakshmi.jpg" alt="Ms. Shravanthika Lakshmi" loading="lazy" />
+            <img class="speaker-photo" src="/images/speakers/shravanthika-lakshmi.jpg" alt="Ms. Shravanthika Lakshmi" width="431" height="476" loading="lazy" decoding="async" />
           </div>
           <div class="speaker-body">
             <span class="speaker-role">Racing Driver &amp; CEO</span>
