@@ -219,10 +219,27 @@ window.AdminApp = (() => {
     }
   }
 
+  function isSnackCoupon(item) {
+    const tid = String(item?.ticket_id || '').toUpperCase();
+    const ref = String(item?.booking_ref || '').toUpperCase();
+    const pm = String(item?.payment_method || '').toUpperCase();
+    const rs = String(item?.referral_source || '').toLowerCase();
+    const cat = String(item?.category || '').toLowerCase();
+    return (
+      tid.startsWith('TEDXSNACK') ||
+      ref.startsWith('TEDX-SN-') ||
+      pm === 'SNACK_COUPON' ||
+      rs.includes('snack') ||
+      cat.includes('snack')
+    );
+  }
+
   function getBookingSource(b) {
     const pm = String(b?.payment_method || '').toUpperCase();
     const ref = String(b?.booking_ref || '').toUpperCase();
-    if (pm === 'LUNCH_COUPON' || ref.startsWith('TEDX-LN-')) return 'LUNCH_COUPON';
+    if (pm === 'LUNCH_COUPON' || pm === 'SNACK_COUPON' || ref.startsWith('TEDX-LN-') || ref.startsWith('TEDX-SN-')) {
+      return 'LUNCH_COUPON';
+    }
     if (pm === 'HOSTEL_BULK' || ref.startsWith('TEDX-HS-')) return 'HOSTEL_BULK';
     if (pm.includes('SCEENE') || ref.startsWith('SC-') || ref.startsWith('TEDX-SC-')) return 'SCEENE';
     return 'UPI_MANUAL';
@@ -232,7 +249,16 @@ window.AdminApp = (() => {
     const rs = String(t?.referral_source || '').toLowerCase();
     const ref = String(t?.booking_ref || '').toUpperCase();
     const tid = String(t?.ticket_id || '').toUpperCase();
-    if (rs.includes('lunch') || ref.startsWith('TEDX-LN-') || tid.startsWith('TEDXLUNCH')) return 'LUNCH_COUPON';
+    if (
+      rs.includes('lunch') ||
+      rs.includes('snack') ||
+      ref.startsWith('TEDX-LN-') ||
+      ref.startsWith('TEDX-SN-') ||
+      tid.startsWith('TEDXLUNCH') ||
+      tid.startsWith('TEDXSNACK')
+    ) {
+      return 'LUNCH_COUPON';
+    }
     if (rs.includes('hostel') || ref.startsWith('TEDX-HS-')) return 'HOSTEL_BULK';
     if (rs.includes('sceene') || ref.startsWith('SC-') || ref.startsWith('TEDX-SC-')) return 'SCEENE';
     const b = (dashboardData?.bookings || []).find((x) => x.id === t.booking_id || x.booking_ref === t.booking_ref);
@@ -291,7 +317,7 @@ window.AdminApp = (() => {
               <span class="${opts.badgeClass}" style="${opts.badgeStyle}">${opts.badgeText}</span>
             </div>
             <div class="hostel-progress-track">
-              <div class="${opts.progressClass}" style="width:${pct}%;"></div>
+              <div class="${opts.progressClass}" style="width:${pct}%;${opts.progressStyle || ''}"></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-primary btn-sm" data-group="${encGrp}" onclick="window.AdminApp.${opts.printFn}(this.dataset.group)">${opts.printLabel}</button>
@@ -377,70 +403,135 @@ window.AdminApp = (() => {
 
   function renderLunchWorkspace() {
     const listEl = document.getElementById('lunch-batches-list');
-    const lunchTickets = (dashboardData?.tickets || []).filter((t) => t.status === 'VERIFIED' && getTicketSource(t) === 'LUNCH_COUPON');
-    const redeemedCount = lunchTickets.filter((t) => t.checked_in).length;
+    const mealTickets = (dashboardData?.tickets || []).filter((t) => t.status === 'VERIFIED' && getTicketSource(t) === 'LUNCH_COUPON');
+    const redeemedCount = mealTickets.filter((t) => t.checked_in).length;
     const pillEl = document.getElementById('lunch-count-pill');
     const delAllBtn = document.getElementById('delete-all-lunch-btn');
     if (pillEl) {
-      pillEl.textContent = lunchTickets.length > 0 ? `${redeemedCount}/${lunchTickets.length}` : '0';
+      pillEl.textContent = mealTickets.length > 0 ? `${redeemedCount}/${mealTickets.length}` : '0';
     }
-    if (delAllBtn) delAllBtn.style.display = lunchTickets.length > 0 ? 'inline-flex' : 'none';
+    if (delAllBtn) delAllBtn.style.display = mealTickets.length > 0 ? 'inline-flex' : 'none';
     if (!listEl) return;
 
-    if (lunchTickets.length === 0) {
+    if (mealTickets.length === 0) {
       listEl.innerHTML = `
         <div style="padding:18px;border-radius:14px;background:var(--bg-obsidian);border:1px dashed var(--border-subtle);text-align:center;">
-          <div style="font-weight:800;color:#fff;margin-bottom:4px;">No Lunch Coupons Generated Yet</div>
-          <div style="font-size:0.82rem;color:var(--text-secondary);">Choose 10 (1 A4 page) or any count on the left to generate unique printable meal coupons.</div>
+          <div style="font-weight:800;color:#fff;margin-bottom:4px;">No Meal Coupons Generated Yet</div>
+          <div style="font-size:0.82rem;color:var(--text-secondary);">Pick Lunch (Gold/Amber) or Snack (Teal/Mint) on the left to generate 10-per-A4 coupons.</div>
         </div>`;
       return;
     }
 
-    listEl.innerHTML = buildBatchWorkspaceCards(lunchTickets, {
-      defaultGroup: 'TEDx Official Lunch',
-      icon: '🍽',
-      accentColor: '#fbbf24',
-      doneLabel: 'Redeemed',
-      pendingLabel: 'Valid',
-      badgeClass: 'status-pill',
-      badgeStyle: 'font-size:0.7rem;background:rgba(245,158,11,0.16);color:#fcd34d;border:1px solid rgba(245,158,11,0.38);',
-      badgeText: '10 PER A4',
-      progressClass: 'lunch-progress-fill',
-      summaryLine: (total) => `${total} Coupon${total === 1 ? '' : 's'} (${Math.ceil(total / 10)} A4 page${Math.ceil(total / 10) === 1 ? '' : 's'})`,
-      printFn: 'printLunchGroup',
-      printLabel: '🖨 Print / Save 10-per-A4 PDF',
-      csvFn: 'downloadLunchGroupCsv',
-      deleteFn: 'deleteLunchGroup',
-      manageLabel: 'Manage Individual Coupons'
-    });
+    const lunchTickets = mealTickets.filter((t) => !isSnackCoupon(t));
+    const snackTickets = mealTickets.filter((t) => isSnackCoupon(t));
+
+    const snackCards =
+      snackTickets.length > 0
+        ? buildBatchWorkspaceCards(snackTickets, {
+            defaultGroup: 'TEDx Tea & Snack Break',
+            icon: '☕',
+            accentColor: '#2dd4bf',
+            doneLabel: 'Redeemed',
+            pendingLabel: 'Valid',
+            badgeClass: 'status-pill',
+            badgeStyle: 'font-size:0.7rem;background:rgba(20,184,166,0.18);color:#5eead4;border:1px solid rgba(45,212,191,0.45);',
+            badgeText: 'SNACK • 10 PER A4',
+            progressClass: 'lunch-progress-fill',
+            progressStyle: 'background:linear-gradient(90deg,#0d9488,#2dd4bf);',
+            summaryLine: (total) => `${total} Snack Coupon${total === 1 ? '' : 's'} (${Math.ceil(total / 10)} A4 page${Math.ceil(total / 10) === 1 ? '' : 's'})`,
+            printFn: 'printSnackGroup',
+            printLabel: '🖨 Print / Save Teal A4 PDF',
+            csvFn: 'downloadSnackGroupCsv',
+            deleteFn: 'deleteSnackGroup',
+            manageLabel: 'Manage Individual Snack Coupons'
+          })
+        : '';
+
+    const lunchCards =
+      lunchTickets.length > 0
+        ? buildBatchWorkspaceCards(lunchTickets, {
+            defaultGroup: 'TEDx Official Lunch',
+            icon: '🍽',
+            accentColor: '#fbbf24',
+            doneLabel: 'Redeemed',
+            pendingLabel: 'Valid',
+            badgeClass: 'status-pill',
+            badgeStyle: 'font-size:0.7rem;background:rgba(245,158,11,0.16);color:#fcd34d;border:1px solid rgba(245,158,11,0.38);',
+            badgeText: 'LUNCH • 10 PER A4',
+            progressClass: 'lunch-progress-fill',
+            summaryLine: (total) => `${total} Lunch Coupon${total === 1 ? '' : 's'} (${Math.ceil(total / 10)} A4 page${Math.ceil(total / 10) === 1 ? '' : 's'})`,
+            printFn: 'printLunchGroup',
+            printLabel: '🖨 Print / Save Gold A4 PDF',
+            csvFn: 'downloadLunchGroupCsv',
+            deleteFn: 'deleteLunchGroup',
+            manageLabel: 'Manage Individual Lunch Coupons'
+          })
+        : '';
+
+    listEl.innerHTML = snackCards + lunchCards;
   }
 
   function printLunchGroup(groupName) {
     const tickets = (dashboardData?.tickets || []).filter(
-      (t) => t.status === 'VERIFIED' && getTicketSource(t) === 'LUNCH_COUPON' && ((t.institution || 'TEDx Official Lunch').trim() || 'TEDx Official Lunch') === groupName
+      (t) =>
+        t.status === 'VERIFIED' &&
+        getTicketSource(t) === 'LUNCH_COUPON' &&
+        !isSnackCoupon(t) &&
+        ((t.institution || 'TEDx Official Lunch').trim() || 'TEDx Official Lunch') === groupName
     );
     if (tickets.length === 0) {
-      toast('No coupons in this batch.');
+      toast('No lunch coupons in this batch.');
       return;
     }
     printLunchCouponSheet(tickets, `TEDx Lunch Coupons — ${groupName}`);
   }
 
+  function printSnackGroup(groupName) {
+    const tickets = (dashboardData?.tickets || []).filter(
+      (t) =>
+        t.status === 'VERIFIED' &&
+        getTicketSource(t) === 'LUNCH_COUPON' &&
+        isSnackCoupon(t) &&
+        ((t.institution || 'TEDx Tea & Snack Break').trim() || 'TEDx Tea & Snack Break') === groupName
+    );
+    if (tickets.length === 0) {
+      toast('No snack coupons in this batch.');
+      return;
+    }
+    printLunchCouponSheet(tickets, `TEDx Snack Coupons — ${groupName}`);
+  }
+
   function downloadLunchGroupCsv(groupName) {
     const tickets = (dashboardData?.tickets || []).filter(
-      (t) => t.status === 'VERIFIED' && getTicketSource(t) === 'LUNCH_COUPON' && ((t.institution || 'TEDx Official Lunch').trim() || 'TEDx Official Lunch') === groupName
+      (t) =>
+        t.status === 'VERIFIED' &&
+        getTicketSource(t) === 'LUNCH_COUPON' &&
+        !isSnackCoupon(t) &&
+        ((t.institution || 'TEDx Official Lunch').trim() || 'TEDx Official Lunch') === groupName
     );
     if (tickets.length === 0) return;
     exportTicketQrCsv(tickets, `tedx-lunch-coupons-${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
   }
 
+  function downloadSnackGroupCsv(groupName) {
+    const tickets = (dashboardData?.tickets || []).filter(
+      (t) =>
+        t.status === 'VERIFIED' &&
+        getTicketSource(t) === 'LUNCH_COUPON' &&
+        isSnackCoupon(t) &&
+        ((t.institution || 'TEDx Tea & Snack Break').trim() || 'TEDx Tea & Snack Break') === groupName
+    );
+    if (tickets.length === 0) return;
+    exportTicketQrCsv(tickets, `tedx-snack-coupons-${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
+  }
+
   function printAllLunchCoupons() {
     const tickets = (dashboardData?.tickets || []).filter((t) => t.status === 'VERIFIED' && getTicketSource(t) === 'LUNCH_COUPON');
     if (tickets.length === 0) {
-      toast('No lunch coupons generated yet.');
+      toast('No meal coupons generated yet.');
       return;
     }
-    printLunchCouponSheet(tickets, 'TEDx CS Academy — All Lunch Coupons');
+    printLunchCouponSheet(tickets, 'TEDx CS Academy — Lunch & Snack Coupons');
   }
 
   function printBookingQrBatch(bookingRef) {
@@ -510,7 +601,7 @@ window.AdminApp = (() => {
       <div class="stat-card">
         <div class="stat-label">👥 Combined Attendance</div>
         <div class="stat-value">${delegateTotal}</div>
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${sceeneCount} Sceene + ${hostelCount} Hostel${otherTicketsCount > 0 ? ` + ${otherTicketsCount} Direct` : ''}${lunchTicketsList.length > 0 ? ` • ${lunchTicketsList.length} Lunch` : ''}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${sceeneCount} Sceene + ${hostelCount} Hostel${otherTicketsCount > 0 ? ` + ${otherTicketsCount} Direct` : ''}${lunchTicketsList.length > 0 ? ` • ${lunchTicketsList.length} Meal Coupons` : ''}</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">💰 Accounts Summary</div>
@@ -1923,11 +2014,18 @@ window.AdminApp = (() => {
     btnId,
     defaultBtnLabel
   }) {
-    const isLunch = mode === 'LUNCH_COUPON';
+    const modeUpper = String(mode || '').toUpperCase();
+    const isSnack = modeUpper === 'SNACK_COUPON';
+    const isLunch = modeUpper === 'LUNCH_COUPON';
+    const isMeal = isLunch || isSnack;
     const btn = document.getElementById(btnId);
     if (btn) {
       btn.disabled = true;
-      btn.textContent = isLunch ? `Generating ${count} Unique Lunch Coupons...` : `Generating ${count} Verified QR Passes...`;
+      btn.textContent = isSnack
+        ? `Generating ${count} Unique Snack Coupons...`
+        : isLunch
+          ? `Generating ${count} Unique Lunch Coupons...`
+          : `Generating ${count} Verified QR Passes...`;
     }
 
     try {
@@ -1968,8 +2066,9 @@ window.AdminApp = (() => {
         for (let i = 0; i < count; i++) {
           const item = parsedNames[i] || {};
           const num = String(startNumber + i).padStart(2, '0');
+          const defaultLabel = isSnack ? `SNACK COUPON #${num}` : isLunch ? `LUNCH COUPON #${num}` : `${groupName} #${num}`;
           list.push({
-            fullName: item.name || (isLunch ? `LUNCH COUPON #${num}` : `${groupName} #${num}`),
+            fullName: item.name || defaultLabel,
             email: item.email || currentUser.email,
             phone: item.phone || '+91 96119 82418',
             campus: groupName
@@ -1978,10 +2077,14 @@ window.AdminApp = (() => {
 
         const chunksMeta = [];
         const bookingPayloads = [];
+        const bkPrefix = isSnack ? 'TEDX-SN-' : isLunch ? 'TEDX-LN-' : 'TEDX-HS-';
+        const utrPrefix = isSnack ? 'SNACK-' : isLunch ? 'LUNCH-' : 'HOSTEL-';
+        const payMethod = isSnack ? 'SNACK_COUPON' : isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK';
+        const notePrefix = isSnack ? 'Snack Coupon Batch' : isLunch ? 'Lunch Coupon Batch' : 'Bulk Hostel Pass Batch';
         for (let offset = 0; offset < list.length; offset += 5) {
           const chunk = list.slice(offset, offset + 5);
-          const bookingRef = isLunch ? `TEDX-LN-${SB.generateCode(6)}` : `TEDX-HS-${SB.generateCode(6)}`;
-          const utrNumber = isLunch ? `LUNCH-${SB.generateCode(8)}` : `HOSTEL-${SB.generateCode(8)}`;
+          const bookingRef = `${bkPrefix}${SB.generateCode(6)}`;
+          const utrNumber = `${utrPrefix}${SB.generateCode(8)}`;
           chunksMeta.push({ bookingRef, chunk });
           bookingPayloads.push({
             user_id: currentUser.id,
@@ -1995,11 +2098,11 @@ window.AdminApp = (() => {
             unit_price: unitPrice,
             quantity: chunk.length,
             total_amount: Math.round(unitPrice * chunk.length),
-            payment_method: isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
-            payment_provider: isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
+            payment_method: payMethod,
+            payment_provider: payMethod,
             utr_number: utrNumber,
             payment_date: now.slice(0, 16),
-            payment_note: isLunch ? `Lunch Coupon Batch: ${groupName}` : `Bulk Hostel Pass Batch: ${groupName}`,
+            payment_note: `${notePrefix}: ${groupName}`,
             screenshot_path: '',
             status: 'PENDING_VERIFICATION'
           });
@@ -2024,11 +2127,16 @@ window.AdminApp = (() => {
 
         const bkMap = new Map(insertedBookings.map((b) => [b.booking_ref, b]));
         const allTicketPayloads = [];
+        const tkPrefix = isSnack ? 'TEDXSNACK-26-' : isLunch ? 'TEDXLUNCH-26-' : 'TEDXCSA-26-';
+        const qrPrefix = isSnack ? 'TEDXSNACK' : isLunch ? 'TEDXLUNCH' : 'TEDXCSA';
+        const catLabel = isSnack ? 'Official Snack' : isLunch ? 'Official Lunch' : 'CS Academy Student';
+        const roleLabel = isSnack ? 'Snack Coupon' : isLunch ? 'Lunch Coupon' : 'Hostel Pass';
+        const refLabel = isSnack ? 'Snack Coupon' : isLunch ? 'Lunch Coupon' : 'Hostel Bulk';
         for (const { bookingRef, chunk } of chunksMeta) {
           const bkRow = bkMap.get(bookingRef);
           if (!bkRow) throw new Error(`Missing inserted booking row for ${bookingRef}`);
           for (const att of chunk) {
-            const ticketId = isLunch ? `TEDXLUNCH-26-${SB.generateCode(6)}` : `TEDXCSA-26-${SB.generateCode(6)}`;
+            const ticketId = `${tkPrefix}${SB.generateCode(6)}`;
             allTicketPayloads.push({
               user_id: currentUser.id,
               ticket_id: ticketId,
@@ -2038,24 +2146,24 @@ window.AdminApp = (() => {
               signature: SB.generateCode(12),
               tier_id: tierId,
               tier_name: tierName,
-              seat_zone: isLunch ? 'Dining Counter • CS Hall' : 'CS Hall Main Arena',
+              seat_zone: isMeal ? 'Dining Counter • CS Hall' : 'CS Hall Main Arena',
               full_name: att.fullName,
               email: att.email,
               phone: att.phone,
               dob: '2008-01-01',
               age: 18,
               gender: null,
-              category: isLunch ? 'Official Lunch' : 'CS Academy Student',
+              category: catLabel,
               institution: groupName,
               campus: att.campus,
-              grade_or_role: isLunch ? 'Lunch Coupon' : 'Hostel Pass',
+              grade_or_role: roleLabel,
               roll_or_id: null,
               city: 'Coimbatore',
               dietary: 'Veg',
               tshirt_size: null,
               emergency_name: groupName,
               emergency_phone: '+91 96119 82418',
-              referral_source: isLunch ? 'Lunch Coupon' : 'Hostel Bulk',
+              referral_source: refLabel,
               status: 'PENDING_VERIFICATION',
               checked_in: false
             });
@@ -2070,7 +2178,6 @@ window.AdminApp = (() => {
           if (tkErr) throw new Error(tkErr.message);
           for (const r of tkInserted || []) {
             insertedTicketIds.push(r.id);
-            const qrPrefix = isLunch ? 'TEDXLUNCH' : 'TEDXCSA';
             const qrPayload = `${qrPrefix}|${r.ticket_id}|${r.signature}`;
             generated.push({
               ...r,
@@ -2088,7 +2195,7 @@ window.AdminApp = (() => {
         }
 
         let emailsSent = 0;
-        if (sendEmails && !isLunch) {
+        if (sendEmails && !isMeal) {
           for (const bkId of insertedBookingIds) {
             const m = await sendTicketEmail({ bookingId: bkId, silent: true, skipReload: true });
             emailsSent += Number(m?.sent || 0);
@@ -2098,11 +2205,11 @@ window.AdminApp = (() => {
       }
 
       const items = Array.isArray(data.tickets) ? data.tickets : [];
-      if (isLunch) {
+      if (isMeal) {
         lastGeneratedLunchCoupons = items;
         lastLunchGroupName = groupName;
         renderLunchCouponOutput(items, groupName, outputId);
-        toast(`Generated ${items.length} Unique Lunch Coupon(s)!`, 'success');
+        toast(`Generated ${items.length} Unique ${isSnack ? 'Snack' : 'Lunch'} Coupon(s)!`, 'success');
       } else {
         lastGeneratedHostelTickets = items;
         lastHostelGroupName = groupName;
@@ -2364,9 +2471,51 @@ window.AdminApp = (() => {
     w.document.close();
   }
 
+  let selectedMealCouponKind = 'LUNCH_COUPON';
+
+  function setMealCouponKind(kind) {
+    selectedMealCouponKind = kind === 'SNACK_COUPON' ? 'SNACK_COUPON' : 'LUNCH_COUPON';
+    const isSnack = selectedMealCouponKind === 'SNACK_COUPON';
+    const lunchBtn = document.getElementById('coupon-kind-lunch');
+    const snackBtn = document.getElementById('coupon-kind-snack');
+    const badge = document.getElementById('meal-kind-badge');
+    const grpInp = document.getElementById('lunch-batch-group');
+    const lblInp = document.getElementById('lunch-meal-label');
+    const genBtn = document.getElementById('lunch-gen-btn');
+
+    if (lunchBtn) {
+      lunchBtn.style.border = isSnack ? '1px solid rgba(245,158,11,0.3)' : '2px solid #f59e0b';
+      lunchBtn.style.background = isSnack ? 'rgba(245,158,11,0.06)' : 'rgba(245,158,11,0.2)';
+    }
+    if (snackBtn) {
+      snackBtn.style.border = isSnack ? '2px solid #14b8a6' : '1px solid rgba(45,212,191,0.35)';
+      snackBtn.style.background = isSnack ? 'rgba(20,184,166,0.22)' : 'rgba(20,184,166,0.08)';
+    }
+    if (badge) {
+      badge.textContent = isSnack ? 'SNACK COUNTER • TEAL/MINT • 10 PER A4' : 'DINING COUNTER • GOLD/AMBER • 10 PER A4';
+      badge.style.color = isSnack ? '#5eead4' : '#fcd34d';
+      badge.style.borderColor = isSnack ? 'rgba(45,212,191,0.45)' : 'rgba(245,158,11,0.45)';
+      badge.style.background = isSnack ? 'rgba(20,184,166,0.16)' : 'rgba(245,158,11,0.14)';
+    }
+    if (grpInp && (grpInp.value === 'TEDx Official Lunch' || grpInp.value === 'TEDx Tea & Snack Break' || !grpInp.value.trim())) {
+      grpInp.value = isSnack ? 'TEDx Tea & Snack Break' : 'TEDx Official Lunch';
+    }
+    if (lblInp && (lblInp.value === 'Official Lunch Coupon' || lblInp.value === 'Official Snack Coupon' || !lblInp.value.trim())) {
+      lblInp.value = isSnack ? 'Official Snack Coupon' : 'Official Lunch Coupon';
+    }
+    if (genBtn) {
+      genBtn.textContent = isSnack ? '☕ Generate Unique Snack Coupons' : '🍽 Generate Unique Lunch Coupons';
+      genBtn.style.background = isSnack ? 'linear-gradient(135deg,#0d9488,#0f766e)' : '';
+    }
+  }
+
   async function submitLunchCouponGenerate() {
-    const groupName = document.getElementById('lunch-batch-group')?.value?.trim() || 'TEDx Official Lunch';
-    const tierName = document.getElementById('lunch-meal-label')?.value?.trim() || 'Official Lunch Coupon';
+    const isSnack = selectedMealCouponKind === 'SNACK_COUPON';
+    const defaultGrp = isSnack ? 'TEDx Tea & Snack Break' : 'TEDx Official Lunch';
+    const defaultLbl = isSnack ? 'Official Snack Coupon' : 'Official Lunch Coupon';
+    const defaultBtn = isSnack ? '☕ Generate Unique Snack Coupons' : '🍽 Generate Unique Lunch Coupons';
+    const groupName = document.getElementById('lunch-batch-group')?.value?.trim() || defaultGrp;
+    const tierName = document.getElementById('lunch-meal-label')?.value?.trim() || defaultLbl;
     const startNumRaw = Number(document.getElementById('lunch-start-num')?.value || 1);
     const startNumber = Number.isFinite(startNumRaw) && startNumRaw >= 1 ? Math.floor(startNumRaw) : 1;
     const rawNames = document.getElementById('lunch-custom-names')?.value || '';
@@ -2375,7 +2524,7 @@ window.AdminApp = (() => {
     const count = parsedNames.length > 0 ? Math.min(200, parsedNames.length) : Math.max(1, Math.min(200, countInput));
 
     await runBulkHostelGenerate({
-      mode: 'LUNCH_COUPON',
+      mode: selectedMealCouponKind,
       groupName,
       tierName,
       unitPrice: 0,
@@ -2385,7 +2534,7 @@ window.AdminApp = (() => {
       sendEmails: false,
       outputId: 'lunch-gen-output',
       btnId: 'lunch-gen-btn',
-      defaultBtnLabel: '🍽 Generate Unique Lunch Coupons'
+      defaultBtnLabel: defaultBtn
     });
   }
 
@@ -2398,25 +2547,33 @@ window.AdminApp = (() => {
     }
 
     const pagesCount = Math.ceil(coupons.length / 10);
+    const allSnack = coupons.every((c) => isSnackCoupon(c));
     const cardsHtml = coupons
-      .map(
-        (c) => `
-        <div style="position:relative;padding:10px;border-radius:12px;background:#fffbeb;color:#0f172a;text-align:center;border:1.5px dashed #d97706;">
+      .map((c) => {
+        const snack = isSnackCoupon(c);
+        const bg = snack ? '#f0fdfa' : '#fffbeb';
+        const border = snack ? '#0d9488' : '#d97706';
+        const tagColor = snack ? '#0f766e' : '#b45309';
+        const idColor = snack ? '#0f766e' : '#b91c1c';
+        const subColor = snack ? '#115e59' : '#78350f';
+        const tagLabel = snack ? '☕ SNACK COUPON' : '🍽 LUNCH COUPON';
+        return `
+        <div style="position:relative;padding:10px;border-radius:12px;background:${bg};color:#0f172a;text-align:center;border:1.5px dashed ${border};">
           <button type="button" title="Delete coupon" onclick="window.AdminApp.deleteTicket('${escapeHtml(c.ticket_id)}')" style="position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:999px;border:1px solid #fecaca;background:#fee2e2;color:#b91c1c;font-weight:900;font-size:11px;cursor:pointer;line-height:1;">✕</button>
-          <div style="font-size:0.65rem;font-weight:900;color:#b45309;letter-spacing:0.06em;">🍽 LUNCH COUPON</div>
+          <div style="font-size:0.65rem;font-weight:900;color:${tagColor};letter-spacing:0.06em;">${tagLabel}</div>
           <div style="font-size:0.84rem;font-weight:900;margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.full_name)}</div>
           <img src="${escapeHtml(c.qr_png_url)}" alt="${escapeHtml(c.ticket_id)}" style="width:120px;height:120px;display:block;margin:0 auto;border-radius:8px;background:#fff;padding:4px;" />
-          <div style="font-family:var(--font-mono);font-size:0.72rem;font-weight:800;color:#b91c1c;margin-top:6px;">${escapeHtml(c.ticket_id)}</div>
-          <div style="font-size:0.66rem;color:#78350f;font-weight:700;">${escapeHtml(c.tier_name)}</div>
+          <div style="font-family:var(--font-mono);font-size:0.72rem;font-weight:800;color:${idColor};margin-top:6px;">${escapeHtml(c.ticket_id)}</div>
+          <div style="font-size:0.66rem;color:${subColor};font-weight:700;">${escapeHtml(c.tier_name)}</div>
         </div>
-      `
-      )
+      `;
+      })
       .join('');
 
     outEl.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-        <div style="font-weight:800;color:#fcd34d;font-size:0.9rem;">
-          ✓ Ready: ${coupons.length} Unique Lunch Coupon(s) • Fits on ${pagesCount} A4 PDF page${pagesCount === 1 ? '' : 's'} (10 side-by-side)
+        <div style="font-weight:800;color:${allSnack ? '#5eead4' : '#fcd34d'};font-size:0.9rem;">
+          ✓ Ready: ${coupons.length} Unique ${allSnack ? 'Snack' : 'Lunch'} Coupon(s) • Fits on ${pagesCount} A4 PDF page${pagesCount === 1 ? '' : 's'} (10 edge-to-edge)
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.printGeneratedLunchSheet()">🖨 Save / Print 10-per-A4 PDF</button>
@@ -2430,9 +2587,9 @@ window.AdminApp = (() => {
     `;
   }
 
-  function printLunchCouponSheet(coupons, title = 'TEDx CS Academy Unique Lunch Coupons') {
+  function printLunchCouponSheet(coupons, title = 'TEDx CS Academy Unique Meal Coupons') {
     if (!coupons || coupons.length === 0) {
-      toast('No lunch coupons to print.');
+      toast('No meal coupons to print.');
       return;
     }
     const origin = window.location.origin;
@@ -2443,23 +2600,25 @@ window.AdminApp = (() => {
       const totalPages = Math.ceil(coupons.length / 10);
       const cardsHtml = slice
         .map((c) => {
-          const qrText = c.qr_payload || `TEDXLUNCH|${c.ticket_id}|${c.signature || ''}`;
+          const snack = isSnackCoupon(c);
+          const qrPrefix = snack ? 'TEDXSNACK' : 'TEDXLUNCH';
+          const qrText = c.qr_payload || `${qrPrefix}|${c.ticket_id}|${c.signature || ''}`;
           const qrUrl = c.qr_png_url
             ? `${origin}${c.qr_png_url}`
             : `${origin}/api/qr.png?text=${encodeURIComponent(qrText)}`;
           return `
-            <div class="coupon-stub">
+            <div class="coupon-stub ${snack ? 'is-snack' : ''}">
               <div class="coupon-left">
                 <div class="coupon-ribbon">
                   <span class="c-brand"><span class="ted">TED</span><span class="x">x</span> CS ACADEMY</span>
-                  <span class="c-valid">VALID ONCE</span>
+                  <span class="c-valid">${snack ? '☕ SNACK • ONCE' : '🍽 LUNCH • ONCE'}</span>
                 </div>
-                <div class="c-title">${escapeHtml(c.full_name || 'LUNCH COUPON')}</div>
-                <div class="c-meal">${escapeHtml(c.tier_name || 'Official Lunch Coupon')}</div>
-                <div class="c-batch">${escapeHtml(c.institution || 'TEDx Official Lunch')} • Dec 18, 2026</div>
+                <div class="c-title">${escapeHtml(c.full_name || (snack ? 'SNACK COUPON' : 'LUNCH COUPON'))}</div>
+                <div class="c-meal">${escapeHtml(c.tier_name || (snack ? 'Official Snack Coupon' : 'Official Lunch Coupon'))}</div>
+                <div class="c-batch">${escapeHtml(c.institution || (snack ? 'TEDx Tea & Snack Break' : 'TEDx Official Lunch'))} • Dec 18, 2026</div>
                 <div class="c-footer-row">
                   <span class="c-id">${escapeHtml(c.ticket_id)}</span>
-                  <span class="c-note">CS Hall Dining</span>
+                  <span class="c-note">${snack ? 'Refreshments Counter' : 'CS Hall Dining'}</span>
                 </div>
               </div>
               <div class="coupon-perf" aria-hidden="true"></div>
@@ -2467,7 +2626,7 @@ window.AdminApp = (() => {
                 <div class="c-qr-frame">
                   <img src="${escapeHtml(qrUrl)}" alt="${escapeHtml(c.ticket_id)}" />
                 </div>
-                <div class="c-scan-lbl">SCAN TO REDEEM</div>
+                <div class="c-scan-lbl">${snack ? 'SCAN FOR SNACK' : 'SCAN FOR LUNCH'}</div>
               </div>
             </div>
           `;
@@ -2685,6 +2844,26 @@ window.AdminApp = (() => {
       letter-spacing: 0.05em;
       text-align: center;
     }
+    .coupon-stub.is-snack {
+      background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 55%, #ecfeff 100%);
+    }
+    .coupon-stub.is-snack .coupon-ribbon {
+      background: #0f172a;
+      border-left-color: #14b8a6;
+    }
+    .coupon-stub.is-snack .c-valid {
+      background: #14b8a6;
+      color: #042f2e;
+    }
+    .coupon-stub.is-snack .c-meal {
+      color: #0f766e;
+      background: #ccfbf1;
+      border-color: #14b8a6;
+    }
+    .coupon-stub.is-snack .c-id,
+    .coupon-stub.is-snack .c-scan-lbl {
+      color: #0f766e;
+    }
     @media print {
       body { padding: 0; background: #ffffff; }
       .no-print { display: none !important; }
@@ -2707,7 +2886,11 @@ window.AdminApp = (() => {
   }
 
   function printGeneratedLunchSheet() {
-    printLunchCouponSheet(lastGeneratedLunchCoupons, 'TEDx CS Academy Unique Lunch Coupons');
+    const allSnack = lastGeneratedLunchCoupons.length > 0 && lastGeneratedLunchCoupons.every((c) => isSnackCoupon(c));
+    printLunchCouponSheet(
+      lastGeneratedLunchCoupons,
+      allSnack ? 'TEDx CS Academy Unique Snack Coupons' : 'TEDx CS Academy Unique Lunch Coupons'
+    );
   }
 
   function downloadGeneratedLunchCsv() {
@@ -3023,7 +3206,10 @@ window.AdminApp = (() => {
 
   async function deleteLunchGroup(groupName) {
     const tickets = (dashboardData?.tickets || []).filter(
-      (t) => getTicketSource(t) === 'LUNCH_COUPON' && ((t.institution || 'TEDx Official Lunch').trim() || 'TEDx Official Lunch') === groupName
+      (t) =>
+        getTicketSource(t) === 'LUNCH_COUPON' &&
+        !isSnackCoupon(t) &&
+        ((t.institution || 'TEDx Official Lunch').trim() || 'TEDx Official Lunch') === groupName
     );
     await deleteTicketRows(tickets, {
       auditAction: 'LUNCH_BATCH_DELETED',
@@ -3033,13 +3219,28 @@ window.AdminApp = (() => {
     });
   }
 
+  async function deleteSnackGroup(groupName) {
+    const tickets = (dashboardData?.tickets || []).filter(
+      (t) =>
+        getTicketSource(t) === 'LUNCH_COUPON' &&
+        isSnackCoupon(t) &&
+        ((t.institution || 'TEDx Tea & Snack Break').trim() || 'TEDx Tea & Snack Break') === groupName
+    );
+    await deleteTicketRows(tickets, {
+      auditAction: 'SNACK_BATCH_DELETED',
+      targetLabel: groupName,
+      confirmMessage: `Permanently delete all ${tickets.length} snack coupon(s) in "${groupName}"? Their printed QRs will immediately become invalid.`,
+      successMessage: `Deleted ${tickets.length} snack coupon(s) from "${groupName}".`
+    });
+  }
+
   async function deleteAllLunchCoupons() {
     const tickets = (dashboardData?.tickets || []).filter((t) => getTicketSource(t) === 'LUNCH_COUPON');
     await deleteTicketRows(tickets, {
       auditAction: 'LUNCH_ALL_DELETED',
-      targetLabel: 'ALL_LUNCH_COUPONS',
-      confirmMessage: `Permanently delete ALL ${tickets.length} generated Lunch Coupons from the database? This cannot be undone.`,
-      successMessage: `Deleted all ${tickets.length} lunch coupon(s).`
+      targetLabel: 'ALL_MEAL_COUPONS',
+      confirmMessage: `Permanently delete ALL ${tickets.length} generated Lunch & Snack Coupons from the database? This cannot be undone.`,
+      successMessage: `Deleted all ${tickets.length} meal coupon(s).`
     });
   }
 
@@ -3151,11 +3352,14 @@ window.AdminApp = (() => {
 
     listEl.innerHTML = recent
       .map((t) => {
-        const isLunch = getTicketSource(t) === 'LUNCH_COUPON';
-        const pillStyle = isLunch
-          ? 'font-size:0.68rem;background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.45);'
-          : 'font-size:0.68rem;';
-        const pillText = isLunch ? '🍽 Lunch' : '● Checked In';
+        const isMeal = getTicketSource(t) === 'LUNCH_COUPON';
+        const isSnack = isMeal && isSnackCoupon(t);
+        const pillStyle = isSnack
+          ? 'font-size:0.68rem;background:rgba(20,184,166,0.18);color:#5eead4;border-color:rgba(45,212,191,0.45);'
+          : isMeal
+            ? 'font-size:0.68rem;background:rgba(245,158,11,0.16);color:#fcd34d;border-color:rgba(245,158,11,0.45);'
+            : 'font-size:0.68rem;';
+        const pillText = isSnack ? '☕ Snack' : isMeal ? '🍽 Lunch' : '● Checked In';
         return `
         <div class="scan-recent-item">
           <div>
@@ -3261,7 +3465,7 @@ window.AdminApp = (() => {
       let ticketIdQuery = rawCode;
       let providedSig = null;
 
-      if (rawCode.startsWith('TEDXCSA|') || rawCode.startsWith('TEDXLUNCH|')) {
+      if (rawCode.startsWith('TEDXCSA|') || rawCode.startsWith('TEDXLUNCH|') || rawCode.startsWith('TEDXSNACK|')) {
         const parts = rawCode.split('|');
         ticketIdQuery = parts[1] || '';
         providedSig = parts[2] || null;
@@ -3318,7 +3522,9 @@ window.AdminApp = (() => {
       }
 
       let checkInChanged = false;
-      const isLunchCoupon = getTicketSource(row) === 'LUNCH_COUPON';
+      const isMealCoupon = getTicketSource(row) === 'LUNCH_COUPON';
+      const isSnack = isMealCoupon && isSnackCoupon(row);
+      const isLunchCoupon = isMealCoupon;
       if (autoCheckIn && row.status === 'VERIFIED' && !row.checked_in) {
         const now = new Date().toISOString();
         const { data: updatedRow, error: updErr } = await SB.client
@@ -3412,18 +3618,18 @@ window.AdminApp = (() => {
       } else if (checkInChanged) {
         showScanOverlay({
           state: 'ok',
-          pill: isLunchCoupon ? '🍽 LUNCH COUPON VALID & REDEEMED' : '● DATABASE UPDATED — CHECKED IN',
+          pill: isSnack ? '☕ SNACK COUPON VALID & REDEEMED' : isLunchCoupon ? '🍽 LUNCH COUPON VALID & REDEEMED' : '● DATABASE UPDATED — CHECKED IN',
           title: row.full_name,
-          subtitle: isLunchCoupon ? 'Single-use meal coupon verified • Hand over lunch!' : 'Verified Pass • Welcome to TEDx CS Academy Coimbatore',
+          subtitle: isSnack ? 'Single-use snack coupon verified • Hand over tea & snacks!' : isLunchCoupon ? 'Single-use meal coupon verified • Hand over lunch!' : 'Verified Pass • Welcome to TEDx CS Academy Coimbatore',
           detailsHtml: detailBoxHtml,
           actionsHtml: `<button type="button" class="btn btn-success" style="width:100%;font-size:1rem;padding:14px 20px;" onclick="window.AdminApp.dismissScanOverlay()">Scan Next Code →</button>`
         });
       } else {
         showScanOverlay({
           state: 'ok',
-          pill: isLunchCoupon ? '🍽 VALID LUNCH COUPON' : '✓ VALID VERIFIED PASS',
+          pill: isSnack ? '☕ VALID SNACK COUPON' : isLunchCoupon ? '🍽 VALID LUNCH COUPON' : '✓ VALID VERIFIED PASS',
           title: row.full_name,
-          subtitle: isLunchCoupon ? 'Valid unused Lunch Coupon (Auto check-in is off)' : 'Verified pass (Auto check-in is currently unchecked)',
+          subtitle: isSnack ? 'Valid unused Snack Coupon (Auto check-in is off)' : isLunchCoupon ? 'Valid unused Lunch Coupon (Auto check-in is off)' : 'Verified pass (Auto check-in is currently unchecked)',
           detailsHtml: detailBoxHtml,
           actionsHtml: `
             <button type="button" class="btn btn-success" style="flex:1;min-width:160px;" onclick="window.AdminApp.toggleCheckIn('${escapeHtml(row.ticket_id)}', true).then(() => window.AdminApp.dismissScanOverlay())">${isLunchCoupon ? 'Redeem Coupon Now' : 'Confirm Check-In Now'}</button>
@@ -3985,12 +4191,15 @@ window.AdminApp = (() => {
     openBulkHostelModal,
     submitBulkHostelGenerate,
     submitInlineHostelGenerate,
+    setMealCouponKind,
     submitLunchCouponGenerate,
     printGeneratedHostelSheet,
     printGeneratedLunchSheet,
     printAllLunchCoupons,
     printLunchGroup,
+    printSnackGroup,
     downloadLunchGroupCsv,
+    downloadSnackGroupCsv,
     downloadGeneratedLunchCsv,
     printAllHostelTickets,
     printAllHostelOnly,
@@ -4008,6 +4217,7 @@ window.AdminApp = (() => {
     deleteHostelGroup,
     deleteAllHostelPasses,
     deleteLunchGroup,
+    deleteSnackGroup,
     deleteAllLunchCoupons,
     toggleCheckIn,
     toggleCheckInFromCard,

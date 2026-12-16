@@ -1323,10 +1323,13 @@ export default {
             ref.startsWith('SC-') ||
             ref.startsWith('TEDX-HS-') ||
             ref.startsWith('TEDX-LN-') ||
+            ref.startsWith('TEDX-SN-') ||
             tid.startsWith('TEDXLUNCH') ||
+            tid.startsWith('TEDXSNACK') ||
             rs.includes('sceene') ||
             rs.includes('hostel') ||
-            rs.includes('lunch')
+            rs.includes('lunch') ||
+            rs.includes('snack')
           );
         });
         return json({ ok: true, verifiedCount: rows.length, tickets: rows });
@@ -1591,14 +1594,19 @@ export default {
         }
 
         const body = await request.json().catch(() => ({}));
-        const isLunchMode = String(body.mode || '').toUpperCase() === 'LUNCH_COUPON';
-        const defaultGroup = isLunchMode ? 'TEDx Official Lunch' : 'CS Academy Hostel';
-        const defaultTier = isLunchMode ? 'Official Lunch Coupon' : 'Hostel Group Pass';
+        const modeUpper = String(body.mode || '').toUpperCase();
+        const isSnackMode = modeUpper === 'SNACK_COUPON';
+        const isLunchMode = modeUpper === 'LUNCH_COUPON';
+        const isMealMode = isLunchMode || isSnackMode;
+        const defaultGroup = isSnackMode ? 'TEDx Tea & Snack Break' : isLunchMode ? 'TEDx Official Lunch' : 'CS Academy Hostel';
+        const defaultTier = isSnackMode ? 'Official Snack Coupon' : isLunchMode ? 'Official Lunch Coupon' : 'Hostel Group Pass';
         const groupName = sanitizeText(body.groupName || defaultGroup, 80) || defaultGroup;
         const tierName = sanitizeText(body.tierName || defaultTier, 80) || defaultTier;
         const tierId = tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
-        const category = sanitizeText(body.category || (isLunchMode ? 'Official Lunch' : 'CS Academy Student'), 60) || 'CS Academy Student';
-        const seatZone = sanitizeText(body.seatZone || (isLunchMode ? 'Dining Counter • CS Hall' : 'CS Hall Main Arena'), 60) || 'CS Hall Main Arena';
+        const category =
+          sanitizeText(body.category || (isSnackMode ? 'Official Snack' : isLunchMode ? 'Official Lunch' : 'CS Academy Student'), 60) ||
+          'CS Academy Student';
+        const seatZone = sanitizeText(body.seatZone || (isMealMode ? 'Dining Counter • CS Hall' : 'CS Hall Main Arena'), 60) || 'CS Hall Main Arena';
         const unitPriceRaw = Number(body.unitPrice || 0);
         const unitPrice = Number.isFinite(unitPriceRaw) && unitPriceRaw >= 0 ? Math.round(unitPriceRaw) : 0;
         const contactEmail = sanitizeText(body.contactEmail || 'tedxcsacademy@gmail.com', 140).toLowerCase();
@@ -1614,8 +1622,9 @@ export default {
         for (let i = 0; i < requestedCount; i++) {
           const item = rawAttendees[i] || {};
           const num = String(startNumber + i).padStart(2, '0');
+          const defaultLabel = isSnackMode ? `SNACK COUPON #${num}` : isLunchMode ? `LUNCH COUPON #${num}` : `${groupName} #${num}`;
           attendees.push({
-            fullName: sanitizeText(item.name || item.fullName || (isLunchMode ? `LUNCH COUPON #${num}` : `${groupName} #${num}`), 100),
+            fullName: sanitizeText(item.name || item.fullName || defaultLabel, 100),
             email: sanitizeText(item.email || contactEmail || 'tedxcsacademy@gmail.com', 140).toLowerCase(),
             phone: sanitizeText(item.phone || contactPhone || '+91 96119 82418', 30),
             campus: sanitizeText(item.campus || groupName, 60)
@@ -1640,12 +1649,16 @@ export default {
         const createdBookingIds = [];
         const chunksMeta = [];
         const bookingPayloads = [];
+        const bkPrefix = isSnackMode ? 'TEDX-SN-' : isLunchMode ? 'TEDX-LN-' : 'TEDX-HS-';
+        const utrPrefix = isSnackMode ? 'SNACK-' : isLunchMode ? 'LUNCH-' : 'HOSTEL-';
+        const payMethod = isSnackMode ? 'SNACK_COUPON' : isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK';
+        const notePrefix = isSnackMode ? 'Snack Coupon Batch' : isLunchMode ? 'Lunch Coupon Batch' : 'Bulk Hostel Pass Batch';
 
         // Build all batch bookings (quantity 1..5 per row) and insert in 1 subrequest
         for (let offset = 0; offset < attendees.length; offset += 5) {
           const chunk = attendees.slice(offset, offset + 5);
-          const bookingRef = isLunchMode ? `TEDX-LN-${generateCode(6)}` : `TEDX-HS-${generateCode(6)}`;
-          const utrNumber = isLunchMode ? `LUNCH-${generateCode(8)}` : `HOSTEL-${generateCode(8)}`;
+          const bookingRef = `${bkPrefix}${generateCode(6)}`;
+          const utrNumber = `${utrPrefix}${generateCode(8)}`;
           const batchTotal = Math.round(unitPrice * chunk.length);
           bookingRefs.push(bookingRef);
           chunksMeta.push({ bookingRef, chunk });
@@ -1661,14 +1674,14 @@ export default {
             unit_price: unitPrice,
             quantity: chunk.length,
             total_amount: batchTotal,
-            payment_method: isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
-            payment_provider: isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
+            payment_method: payMethod,
+            payment_provider: payMethod,
             utr_number: utrNumber,
             payment_date: now.slice(0, 16),
-            payment_note: isLunchMode ? `Lunch Coupon Batch: ${groupName}` : `Bulk Hostel Pass Batch: ${groupName}`,
+            payment_note: `${notePrefix}: ${groupName}`,
             screenshot_path: '',
             status: 'VERIFIED',
-            verified_by: adminUser.email || (isLunchMode ? 'admin-lunch-coupon' : 'admin-bulk-hostel'),
+            verified_by: adminUser.email || (isSnackMode ? 'admin-snack-coupon' : isLunchMode ? 'admin-lunch-coupon' : 'admin-bulk-hostel'),
             verified_at: now
           });
         }
@@ -1686,6 +1699,11 @@ export default {
         const bkMap = new Map((Array.isArray(bkData) ? bkData : []).map((r) => [r.booking_ref, r]));
 
         const allTicketPayloads = [];
+        const tkPrefix = isSnackMode ? 'TEDXSNACK-26-' : isLunchMode ? 'TEDXLUNCH-26-' : 'TEDXCSA-26-';
+        const qrPrefix = isSnackMode ? 'TEDXSNACK' : isLunchMode ? 'TEDXLUNCH' : 'TEDXCSA';
+        const roleLabel = isSnackMode ? 'Snack Coupon' : isLunchMode ? 'Lunch Coupon' : 'Hostel Pass';
+        const refLabel = isSnackMode ? 'Snack Coupon' : isLunchMode ? 'Lunch Coupon' : 'Hostel Bulk';
+
         for (const { bookingRef, chunk } of chunksMeta) {
           const bkRow = bkMap.get(bookingRef);
           if (!bkRow) {
@@ -1693,7 +1711,7 @@ export default {
           }
           createdBookingIds.push(bkRow.id);
           for (const att of chunk) {
-            const ticketId = isLunchMode ? `TEDXLUNCH-26-${generateCode(6)}` : `TEDXCSA-26-${generateCode(6)}`;
+            const ticketId = `${tkPrefix}${generateCode(6)}`;
             allTicketPayloads.push({
               user_id: fallbackId,
               ticket_id: ticketId,
@@ -1713,14 +1731,14 @@ export default {
               category,
               institution: groupName,
               campus: att.campus || groupName,
-              grade_or_role: isLunchMode ? 'Lunch Coupon' : 'Hostel Pass',
+              grade_or_role: roleLabel,
               roll_or_id: null,
               city: 'Coimbatore',
               dietary: 'Veg',
               tshirt_size: null,
               emergency_name: groupName,
               emergency_phone: contactPhone,
-              referral_source: isLunchMode ? 'Lunch Coupon' : 'Hostel Bulk',
+              referral_source: refLabel,
               status: 'VERIFIED',
               checked_in: false
             });
@@ -1740,7 +1758,6 @@ export default {
           }
           const tkInserted = await tkRes.json();
           for (const row of Array.isArray(tkInserted) ? tkInserted : []) {
-            const qrPrefix = isLunchMode ? 'TEDXLUNCH' : 'TEDXCSA';
             const qrPayload = `${qrPrefix}|${row.ticket_id}|${row.signature}`;
             createdTickets.push({
               id: row.id,
