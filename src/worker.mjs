@@ -1638,52 +1638,63 @@ export default {
         const createdTickets = [];
         const bookingRefs = [];
         const createdBookingIds = [];
+        const chunksMeta = [];
+        const bookingPayloads = [];
 
-        // Chunk into batches of <= 5 (matches bookings.quantity check (between 1 and 5))
+        // Build all batch bookings (quantity 1..5 per row) and insert in 1 subrequest
         for (let offset = 0; offset < attendees.length; offset += 5) {
           const chunk = attendees.slice(offset, offset + 5);
           const bookingRef = isLunchMode ? `TEDX-LN-${generateCode(6)}` : `TEDX-HS-${generateCode(6)}`;
           const utrNumber = isLunchMode ? `LUNCH-${generateCode(8)}` : `HOSTEL-${generateCode(8)}`;
           const batchTotal = Math.round(unitPrice * chunk.length);
-
-          const bkRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
-            method: 'POST',
-            headers: sbHeaders,
-            body: JSON.stringify({
-              user_id: fallbackId,
-              user_email: contactEmail,
-              booking_ref: bookingRef,
-              primary_name: `${groupName} (${startNumber + offset}-${startNumber + offset + chunk.length - 1})`,
-              primary_email: contactEmail,
-              primary_phone: contactPhone,
-              tier_id: tierId,
-              tier_name: tierName,
-              unit_price: unitPrice,
-              quantity: chunk.length,
-              total_amount: batchTotal,
-              payment_method: isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
-              payment_provider: isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
-              utr_number: utrNumber,
-              payment_date: now.slice(0, 16),
-              payment_note: isLunchMode ? `Lunch Coupon Batch: ${groupName}` : `Bulk Hostel Pass Batch: ${groupName}`,
-              screenshot_path: '',
-              status: 'VERIFIED',
-              verified_by: adminUser.email || (isLunchMode ? 'admin-lunch-coupon' : 'admin-bulk-hostel'),
-              verified_at: now
-            })
-          });
-          if (!bkRes.ok) {
-            const errTxt = await bkRes.text();
-            return json({ error: `Failed creating batch ${bookingRef}: ${errTxt}` }, 500);
-          }
-          const bkData = await bkRes.json();
-          const bkRow = Array.isArray(bkData) ? bkData[0] : bkData;
           bookingRefs.push(bookingRef);
-          createdBookingIds.push(bkRow.id);
+          chunksMeta.push({ bookingRef, chunk });
+          bookingPayloads.push({
+            user_id: fallbackId,
+            user_email: contactEmail,
+            booking_ref: bookingRef,
+            primary_name: `${groupName} (${startNumber + offset}-${startNumber + offset + chunk.length - 1})`,
+            primary_email: contactEmail,
+            primary_phone: contactPhone,
+            tier_id: tierId,
+            tier_name: tierName,
+            unit_price: unitPrice,
+            quantity: chunk.length,
+            total_amount: batchTotal,
+            payment_method: isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
+            payment_provider: isLunchMode ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
+            utr_number: utrNumber,
+            payment_date: now.slice(0, 16),
+            payment_note: isLunchMode ? `Lunch Coupon Batch: ${groupName}` : `Bulk Hostel Pass Batch: ${groupName}`,
+            screenshot_path: '',
+            status: 'VERIFIED',
+            verified_by: adminUser.email || (isLunchMode ? 'admin-lunch-coupon' : 'admin-bulk-hostel'),
+            verified_at: now
+          });
+        }
 
-          const ticketRows = chunk.map((att) => {
+        const bkRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
+          method: 'POST',
+          headers: sbHeaders,
+          body: JSON.stringify(bookingPayloads)
+        });
+        if (!bkRes.ok) {
+          const errTxt = await bkRes.text();
+          return json({ error: `Failed creating batch bookings: ${errTxt}` }, 500);
+        }
+        const bkData = await bkRes.json();
+        const bkMap = new Map((Array.isArray(bkData) ? bkData : []).map((r) => [r.booking_ref, r]));
+
+        const allTicketPayloads = [];
+        for (const { bookingRef, chunk } of chunksMeta) {
+          const bkRow = bkMap.get(bookingRef);
+          if (!bkRow) {
+            return json({ error: `Missing inserted booking row for ${bookingRef}` }, 500);
+          }
+          createdBookingIds.push(bkRow.id);
+          for (const att of chunk) {
             const ticketId = isLunchMode ? `TEDXLUNCH-26-${generateCode(6)}` : `TEDXCSA-26-${generateCode(6)}`;
-            return {
+            allTicketPayloads.push({
               user_id: fallbackId,
               ticket_id: ticketId,
               booking_id: bkRow.id,
@@ -1712,17 +1723,20 @@ export default {
               referral_source: isLunchMode ? 'Lunch Coupon' : 'Hostel Bulk',
               status: 'VERIFIED',
               checked_in: false
-            };
-          });
+            });
+          }
+        }
 
+        for (let i = 0; i < allTicketPayloads.length; i += 100) {
+          const tSlice = allTicketPayloads.slice(i, i + 100);
           const tkRes = await fetch(`${sbUrl}/rest/v1/tickets`, {
             method: 'POST',
             headers: sbHeaders,
-            body: JSON.stringify(ticketRows)
+            body: JSON.stringify(tSlice)
           });
           if (!tkRes.ok) {
             const tkErr = await tkRes.text();
-            return json({ error: `Failed creating tickets for ${bookingRef}: ${tkErr}` }, 500);
+            return json({ error: `Failed creating tickets batch: ${tkErr}` }, 500);
           }
           const tkInserted = await tkRes.json();
           for (const row of Array.isArray(tkInserted) ? tkInserted : []) {

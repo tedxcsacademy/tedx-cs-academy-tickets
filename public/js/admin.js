@@ -1599,9 +1599,7 @@ window.AdminApp = (() => {
         payment_date: (o.registered_at || now).slice(0, 16),
         payment_note: `Imported via Sceene CSV${o.coupon ? ` • Coupon ${o.coupon}` : ''}`,
         screenshot_path: '',
-        status: 'VERIFIED',
-        verified_by: currentUser.email,
-        verified_at: now
+        status: 'PENDING_VERIFICATION'
       };
 
       let { data: bkRow, error: bkErr } = await SB.client
@@ -1610,25 +1608,38 @@ window.AdminApp = (() => {
         .select()
         .single();
 
-      if (bkErr && String(bkErr.message || '').includes('idx_bookings_unique_verified_paise')) {
-        const roundedTotal = Math.round(totalAmount);
-        const roundedUnit = qty > 0 ? Math.round(roundedTotal / qty) : roundedTotal;
-        const retryRes = await SB.client
-          .from('bookings')
-          .insert({
-            ...baseBookingPayload,
-            total_amount: roundedTotal,
-            unit_price: roundedUnit,
-            payment_note: `${baseBookingPayload.payment_note} • Exact ₹${totalAmount}`
-          })
-          .select()
-          .single();
-        bkRow = retryRes.data;
-        bkErr = retryRes.error;
-      }
-
       if (bkErr || !bkRow) {
         errors.push(`${o.email || o.name}: ${bkErr?.message || 'Booking insert failed'}`);
+        continue;
+      }
+
+      const { error: bkVerifyErr } = await SB.client
+        .from('bookings')
+        .update({ status: 'VERIFIED', verified_by: currentUser.email, verified_at: now })
+        .eq('id', bkRow.id);
+
+      if (bkVerifyErr && String(bkVerifyErr.message || '').includes('idx_bookings_unique_verified_paise')) {
+        const roundedTotal = Math.round(totalAmount);
+        const roundedUnit = qty > 0 ? Math.round(roundedTotal / qty) : roundedTotal;
+        const { error: retryUpdErr } = await SB.client
+          .from('bookings')
+          .update({
+            status: 'VERIFIED',
+            total_amount: roundedTotal,
+            unit_price: roundedUnit,
+            payment_note: `${baseBookingPayload.payment_note} • Exact ₹${totalAmount}`,
+            verified_by: currentUser.email,
+            verified_at: now
+          })
+          .eq('id', bkRow.id);
+        if (retryUpdErr) {
+          await SB.client.from('bookings').delete().eq('id', bkRow.id);
+          errors.push(`${o.email || o.name}: ${retryUpdErr.message}`);
+          continue;
+        }
+      } else if (bkVerifyErr) {
+        await SB.client.from('bookings').delete().eq('id', bkRow.id);
+        errors.push(`${o.email || o.name}: ${bkVerifyErr.message}`);
         continue;
       }
 
@@ -1662,7 +1673,7 @@ window.AdminApp = (() => {
           emergency_name: o.name || 'Sceene Attendee',
           emergency_phone: o.phone || 'Not provided',
           referral_source: 'Sceene',
-          status: 'VERIFIED',
+          status: 'PENDING_VERIFICATION',
           checked_in: false
         });
       }
@@ -1671,6 +1682,12 @@ window.AdminApp = (() => {
       if (tkErr) {
         await SB.client.from('bookings').delete().eq('id', bkRow.id);
         errors.push(`${o.email || o.name} tickets: ${tkErr.message}`);
+        continue;
+      }
+      const { error: tkVerErr } = await SB.client.from('tickets').update({ status: 'VERIFIED' }).eq('booking_id', bkRow.id);
+      if (tkVerErr) {
+        await SB.client.from('bookings').delete().eq('id', bkRow.id);
+        errors.push(`${o.email || o.name} ticket verify: ${tkVerErr.message}`);
         continue;
       }
 
@@ -1930,7 +1947,8 @@ window.AdminApp = (() => {
           throw new Error(data.error || 'Worker bulk generator error.');
         }
       } catch (_workerErr) {
-        // Direct Supabase Admin RLS fallback
+        // Direct Supabase Admin RLS fallback: insert as PENDING_VERIFICATION (passes bookings_insert_owner & tickets_insert_owner RLS),
+        // then promote to VERIFIED via admin-only UPDATE policies in batched calls.
         const now = new Date().toISOString();
         const tierId = tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
         const list = [];
@@ -1944,43 +1962,61 @@ window.AdminApp = (() => {
             campus: groupName
           });
         }
-        const generated = [];
-        let emailsSent = 0;
+
+        const chunksMeta = [];
+        const bookingPayloads = [];
         for (let offset = 0; offset < list.length; offset += 5) {
           const chunk = list.slice(offset, offset + 5);
           const bookingRef = isLunch ? `TEDX-LN-${SB.generateCode(6)}` : `TEDX-HS-${SB.generateCode(6)}`;
           const utrNumber = isLunch ? `LUNCH-${SB.generateCode(8)}` : `HOSTEL-${SB.generateCode(8)}`;
-          const { data: bkRow, error: bkErr } = await SB.client
-            .from('bookings')
-            .insert({
-              user_id: currentUser.id,
-              user_email: currentUser.email,
-              booking_ref: bookingRef,
-              primary_name: `${groupName} (${startNumber + offset}-${startNumber + offset + chunk.length - 1})`,
-              primary_email: currentUser.email,
-              primary_phone: '+91 96119 82418',
-              tier_id: tierId,
-              tier_name: tierName,
-              unit_price: unitPrice,
-              quantity: chunk.length,
-              total_amount: Math.round(unitPrice * chunk.length),
-              payment_method: isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
-              payment_provider: isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
-              utr_number: utrNumber,
-              payment_date: now.slice(0, 16),
-              payment_note: isLunch ? `Lunch Coupon Batch: ${groupName}` : `Bulk Hostel Pass Batch: ${groupName}`,
-              screenshot_path: '',
-              status: 'VERIFIED',
-              verified_by: currentUser.email,
-              verified_at: now
-            })
-            .select()
-            .single();
-          if (bkErr) throw new Error(bkErr.message);
+          chunksMeta.push({ bookingRef, chunk });
+          bookingPayloads.push({
+            user_id: currentUser.id,
+            user_email: currentUser.email,
+            booking_ref: bookingRef,
+            primary_name: `${groupName} (${startNumber + offset}-${startNumber + offset + chunk.length - 1})`,
+            primary_email: currentUser.email,
+            primary_phone: '+91 96119 82418',
+            tier_id: tierId,
+            tier_name: tierName,
+            unit_price: unitPrice,
+            quantity: chunk.length,
+            total_amount: Math.round(unitPrice * chunk.length),
+            payment_method: isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
+            payment_provider: isLunch ? 'LUNCH_COUPON' : 'HOSTEL_BULK',
+            utr_number: utrNumber,
+            payment_date: now.slice(0, 16),
+            payment_note: isLunch ? `Lunch Coupon Batch: ${groupName}` : `Bulk Hostel Pass Batch: ${groupName}`,
+            screenshot_path: '',
+            status: 'PENDING_VERIFICATION'
+          });
+        }
 
-          const ticketRows = chunk.map((att) => {
+        const insertedBookings = [];
+        for (let i = 0; i < bookingPayloads.length; i += 40) {
+          const slice = bookingPayloads.slice(i, i + 40);
+          const { data: bkRows, error: bkErr } = await SB.client.from('bookings').insert(slice).select();
+          if (bkErr) throw new Error(bkErr.message);
+          insertedBookings.push(...(bkRows || []));
+        }
+
+        const insertedBookingIds = insertedBookings.map((b) => b.id);
+        if (insertedBookingIds.length > 0) {
+          const { error: bkUpdErr } = await SB.client
+            .from('bookings')
+            .update({ status: 'VERIFIED', verified_by: currentUser.email, verified_at: now })
+            .in('id', insertedBookingIds);
+          if (bkUpdErr) throw new Error(bkUpdErr.message);
+        }
+
+        const bkMap = new Map(insertedBookings.map((b) => [b.booking_ref, b]));
+        const allTicketPayloads = [];
+        for (const { bookingRef, chunk } of chunksMeta) {
+          const bkRow = bkMap.get(bookingRef);
+          if (!bkRow) throw new Error(`Missing inserted booking row for ${bookingRef}`);
+          for (const att of chunk) {
             const ticketId = isLunch ? `TEDXLUNCH-26-${SB.generateCode(6)}` : `TEDXCSA-26-${SB.generateCode(6)}`;
-            return {
+            allTicketPayloads.push({
               user_id: currentUser.id,
               ticket_id: ticketId,
               booking_id: bkRow.id,
@@ -2007,23 +2043,41 @@ window.AdminApp = (() => {
               emergency_name: groupName,
               emergency_phone: '+91 96119 82418',
               referral_source: isLunch ? 'Lunch Coupon' : 'Hostel Bulk',
-              status: 'VERIFIED',
+              status: 'PENDING_VERIFICATION',
               checked_in: false
-            };
-          });
-          const { data: tkInserted, error: tkErr } = await SB.client.from('tickets').insert(ticketRows).select();
+            });
+          }
+        }
+
+        const generated = [];
+        const insertedTicketIds = [];
+        for (let i = 0; i < allTicketPayloads.length; i += 80) {
+          const tSlice = allTicketPayloads.slice(i, i + 80);
+          const { data: tkInserted, error: tkErr } = await SB.client.from('tickets').insert(tSlice).select();
           if (tkErr) throw new Error(tkErr.message);
           for (const r of tkInserted || []) {
+            insertedTicketIds.push(r.id);
             const qrPrefix = isLunch ? 'TEDXLUNCH' : 'TEDXCSA';
             const qrPayload = `${qrPrefix}|${r.ticket_id}|${r.signature}`;
             generated.push({
               ...r,
+              status: 'VERIFIED',
               qr_payload: qrPayload,
               qr_png_url: `/api/qr.png?text=${encodeURIComponent(qrPayload)}`
             });
           }
-          if (sendEmails && !isLunch) {
-            const m = await sendTicketEmail({ bookingId: bkRow.id, silent: true, skipReload: true });
+        }
+
+        for (let i = 0; i < insertedTicketIds.length; i += 100) {
+          const idSlice = insertedTicketIds.slice(i, i + 100);
+          const { error: tkUpdErr } = await SB.client.from('tickets').update({ status: 'VERIFIED' }).in('id', idSlice);
+          if (tkUpdErr) throw new Error(tkUpdErr.message);
+        }
+
+        let emailsSent = 0;
+        if (sendEmails && !isLunch) {
+          for (const bkId of insertedBookingIds) {
+            const m = await sendTicketEmail({ bookingId: bkId, silent: true, skipReload: true });
             emailsSent += Number(m?.sent || 0);
           }
         }
