@@ -111,6 +111,7 @@ create index if not exists idx_bookings_amount_status_created on public.bookings
 create unique index if not exists idx_bookings_unique_verified_paise
   on public.bookings (total_amount)
   where status = 'VERIFIED'
+    and payment_method = 'UPI'
     and round((total_amount - floor(total_amount)) * 100) between 1 and 99;
 create index if not exists idx_paise_holds_base_expires on public.paise_holds(base_rupees, expires_at);
 create index if not exists idx_paise_holds_amount_expires on public.paise_holds(total_amount, expires_at);

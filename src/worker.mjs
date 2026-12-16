@@ -880,6 +880,7 @@ function normalizeSceeneOrderPayload(raw) {
     d.order_id || d.orderId || d.id || d.payment_id || d.transaction_id || d.reference_id || d.ticket_code || '',
     80
   );
+  const legacyOrderId = sanitizeText(d.legacy_order_id || '', 80);
   const name = sanitizeText(
     d.name || d.full_name || d.fullName || d.buyer_name || d.customer_name || d.attendee_name || buyer.name || buyer.full_name || '',
     100
@@ -896,11 +897,70 @@ function normalizeSceeneOrderPayload(raw) {
   const quantity = Math.max(1, Math.min(5, Number.isFinite(qtyRaw) ? Math.round(qtyRaw) : 1));
   const rawAmt = Number(d.amount || d.total_amount || d.total || d.price || 0);
   const totalAmount = Number.isFinite(rawAmt) && rawAmt >= 0 ? Math.round(rawAmt * 100) / 100 : 0;
-  const tierName = sanitizeText(d.tier_name || d.tier || d.ticket_name || d.pass_name || 'Early Bird Pass', 80);
+  const tierName = sanitizeText(d.tier_name || d.tier || d.ticket_name || d.pass_name || 'Early Bird Pass', 80) || 'Early Bird Pass';
   const coupon = sanitizeText(d.coupon || '', 40);
   const registeredAt = sanitizeText(d.registered_at || d.created_at || '', 40);
   const attendees = Array.isArray(d.attendees) ? d.attendees : [];
-  return { orderId, name, email, phone, quantity, totalAmount, tierName, coupon, registeredAt, attendees };
+  return { orderId, legacyOrderId, name, email, phone, quantity, totalAmount, tierName, coupon, registeredAt, attendees };
+}
+
+/** Match an incoming Sceene order against already-synced DB bookings to prevent duplicates across CSV/webhook formats. */
+function findMatchingExistingSceeneBooking(order, existingBookings, consumedIds) {
+  const keys = [];
+  if (order.orderId) keys.push(`sceene-${order.orderId}`.toLowerCase());
+  if (order.legacyOrderId) keys.push(`sceene-${order.legacyOrderId}`.toLowerCase());
+  if (!order.orderId) {
+    keys.push(`sceene-${(order.email || order.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(order.totalAmount)}`.toLowerCase());
+  }
+
+  for (const b of existingBookings) {
+    if (consumedIds.has(b.id)) continue;
+    const utr = String(b.utr_number || '').trim().toLowerCase();
+    if (utr && keys.includes(utr)) return b;
+  }
+
+  const em = String(order.email || '').trim().toLowerCase();
+  const nm = String(order.name || '').trim().toLowerCase();
+  const amtRounded = Math.round(order.totalAmount);
+  if (em && em !== 'tedxcsacademy@gmail.com') {
+    for (const b of existingBookings) {
+      if (consumedIds.has(b.id)) continue;
+      const bEm = String(b.primary_email || '').trim().toLowerCase();
+      const bNm = String(b.primary_name || '').trim().toLowerCase();
+      const bAmt = Math.round(Number(b.total_amount || 0));
+      if (bEm === em && bNm === nm && bAmt === amtRounded) return b;
+    }
+  }
+  return null;
+}
+
+/** Insert a single Sceene booking row, retrying with integer-rounded amount if legacy exact-paise index conflicts. */
+async function insertSingleSceeneBookingWithPaiseFallback(sbUrl, sbHeaders, bookingPayload) {
+  const attempt = async (payload) => {
+    const res = await fetch(`${sbUrl}/rest/v1/bookings`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return { ok: true, row: Array.isArray(data) ? data[0] : data };
+    }
+    return { ok: false, status: res.status, error: await res.text() };
+  };
+
+  let res = await attempt(bookingPayload);
+  if (!res.ok && String(res.error || '').includes('idx_bookings_unique_verified_paise')) {
+    const roundedTotal = Math.round(Number(bookingPayload.total_amount || 0));
+    const roundedUnit = bookingPayload.quantity > 0 ? Math.round(roundedTotal / bookingPayload.quantity) : roundedTotal;
+    res = await attempt({
+      ...bookingPayload,
+      total_amount: roundedTotal,
+      unit_price: roundedUnit,
+      payment_note: `${bookingPayload.payment_note} • Exact ₹${bookingPayload.total_amount}`
+    });
+  }
+  return res;
 }
 
 async function importSceeneOrdersToSupabase(
@@ -924,11 +984,21 @@ async function importSceeneOrdersToSupabase(
     throw new Error('No Supabase auth user found to link imported Sceene orders. Sign in once as admin first.');
   }
 
+  // Pre-fetch all existing Sceene bookings in 1 subrequest instead of looping per order
+  const existingRes = await fetch(
+    `${sbUrl}/rest/v1/bookings?or=(payment_method.eq.SCEENE,utr_number.ilike.SCEENE-*)&select=id,booking_ref,utr_number,primary_email,primary_name,total_amount,status&limit=1000`,
+    { headers: sbHeaders }
+  );
+  const existingBookings = existingRes.ok ? await existingRes.json() : [];
+  const consumedIds = new Set();
+
   const results = [];
+  const pendingInserts = [];
   let created = 0;
   let duplicates = 0;
   let emailsSent = 0;
   let emailsQueued = 0;
+  const now = new Date().toISOString();
 
   for (const raw of rawOrders) {
     const order = normalizeSceeneOrderPayload(raw);
@@ -937,24 +1007,19 @@ async function importSceeneOrdersToSupabase(
       continue;
     }
 
-    const dedupeKey = order.orderId
-      ? `SCEENE-${order.orderId}`
-      : `SCEENE-${(order.email || order.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(order.totalAmount)}`;
-
-    const dupRes = await fetch(
-      `${sbUrl}/rest/v1/bookings?utr_number=ilike.${encodeURIComponent(dedupeKey)}&select=id,booking_ref&limit=1`,
-      { headers: sbHeaders }
-    );
-    const dupRows = dupRes.ok ? await dupRes.json() : [];
-    if (Array.isArray(dupRows) && dupRows.length > 0) {
+    const matched = findMatchingExistingSceeneBooking(order, Array.isArray(existingBookings) ? existingBookings : [], consumedIds);
+    if (matched) {
+      consumedIds.add(matched.id);
       duplicates++;
-      results.push({ ok: true, duplicate: true, bookingRef: dupRows[0].booking_ref, email: order.email, utr: dedupeKey });
+      results.push({ ok: true, duplicate: true, bookingRef: matched.booking_ref, email: order.email, utr: matched.utr_number });
       continue;
     }
 
+    const dedupeKey = order.orderId
+      ? `SCEENE-${order.orderId}`
+      : `SCEENE-${(order.email || order.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(order.totalAmount)}`;
     const ownerUid = (order.email && userMap.get(order.email)) || fallbackId;
     const bookingRef = `TEDX-SC-${generateCode(6)}`;
-    const now = new Date().toISOString();
     const unitPrice = order.quantity > 0 ? Math.round((order.totalAmount / order.quantity) * 100) / 100 : order.totalAmount;
     const lowerTier = order.tierName.toLowerCase();
     const tierId = lowerTier.includes('early') ? 'early-bird' : lowerTier.includes('standard') ? 'standard' : 'early-bird';
@@ -963,10 +1028,12 @@ async function importSceeneOrdersToSupabase(
     if (order.orderId) noteParts.push(`Order ${order.orderId}`);
     if (order.coupon) noteParts.push(`Coupon ${order.coupon}`);
 
-    const bkRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
-      method: 'POST',
-      headers: sbHeaders,
-      body: JSON.stringify({
+    pendingInserts.push({
+      order,
+      ownerUid,
+      bookingRef,
+      dedupeKey,
+      bookingPayload: {
         user_id: ownerUid,
         user_email: order.email || 'tedxcsacademy@gmail.com',
         booking_ref: bookingRef,
@@ -987,91 +1054,121 @@ async function importSceeneOrdersToSupabase(
         status: 'VERIFIED',
         verified_by: sourceTag,
         verified_at: now
-      })
+      },
+      tierId
     });
-    if (!bkRes.ok) {
-      const errTxt = await bkRes.text();
-      results.push({ ok: false, error: errTxt, email: order.email });
-      continue;
-    }
-    const bkInserted = await bkRes.json();
-    const bookingRow = Array.isArray(bkInserted) ? bkInserted[0] : bkInserted;
+  }
 
-    const ticketRows = [];
-    for (let i = 0; i < order.quantity; i++) {
-      const att = order.attendees[i] || {};
-      const ticketId = `TEDXCSA-26-${generateCode(6)}`;
-      const attName = sanitizeText(att.name || att.full_name || order.name || `Attendee ${i + 1}`, 100);
-      const attEmail = sanitizeText(att.email || order.email || 'tedxcsacademy@gmail.com', 140).toLowerCase();
-      const attPhone = sanitizeText(att.phone || att.mobile || order.phone || 'Not provided', 30);
-      ticketRows.push({
-        user_id: ownerUid,
-        ticket_id: ticketId,
-        booking_id: bookingRow.id,
-        booking_ref: bookingRef,
-        barcode_payload: ticketId.replace(/-/g, ''),
-        signature: generateCode(12),
-        tier_id: tierId,
-        tier_name: order.tierName,
-        seat_zone: 'CS Hall Main Arena',
-        full_name: attName,
-        email: attEmail,
-        phone: attPhone,
-        dob: sanitizeText(att.dob || '2008-01-01', 20),
-        age: Math.max(5, Math.min(100, Number(att.age) || 18)),
-        gender: sanitizeText(att.gender || '', 30) || null,
-        category: sanitizeText(att.category || 'General Guest / Professional', 60),
-        institution: sanitizeText(att.institution || 'Sceene Registration', 100),
-        campus: sanitizeText(att.campus || '', 60) || null,
-        grade_or_role: sanitizeText(att.grade || att.role || '', 60) || null,
-        roll_or_id: sanitizeText(att.roll || '', 60) || null,
-        city: sanitizeText(att.city || 'Coimbatore', 60),
-        dietary: sanitizeText(att.dietary || 'Veg', 30),
-        tshirt_size: sanitizeText(att.tshirt_size || '', 20) || null,
-        emergency_name: attName,
-        emergency_phone: attPhone,
-        referral_source: 'Sceene',
-        status: 'VERIFIED',
-        checked_in: false
-      });
+  // Batch insert bookings in chunks of 25 (keeps subrequests well under Cloudflare limits)
+  const createdBookingIds = [];
+  const allTicketRows = [];
+  for (let i = 0; i < pendingInserts.length; i += 25) {
+    const chunk = pendingInserts.slice(i, i + 25);
+    const batchPayloads = chunk.map((item) => item.bookingPayload);
+    const batchRes = await fetch(`${sbUrl}/rest/v1/bookings`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify(batchPayloads)
+    });
+
+    let insertedPairs = [];
+    if (batchRes.ok) {
+      const rows = await batchRes.json();
+      const rowMap = new Map((Array.isArray(rows) ? rows : []).map((r) => [r.booking_ref, r]));
+      for (const item of chunk) {
+        const bkRow = rowMap.get(item.bookingRef);
+        if (bkRow) insertedPairs.push({ item, bkRow });
+        else results.push({ ok: false, error: `Booking row missing after batch insert (${item.bookingRef})`, email: item.order.email });
+      }
+    } else {
+      // Fallback row-by-row for this chunk (handles per-row exact-paise index fallback cleanly)
+      for (const item of chunk) {
+        const single = await insertSingleSceeneBookingWithPaiseFallback(sbUrl, sbHeaders, item.bookingPayload);
+        if (single.ok && single.row) {
+          insertedPairs.push({ item, bkRow: single.row });
+        } else {
+          results.push({ ok: false, error: single.error || 'Booking insert failed', email: item.order.email });
+        }
+      }
     }
 
+    for (const { item, bkRow } of insertedPairs) {
+      const { order, ownerUid, bookingRef, tierId } = item;
+      createdBookingIds.push(bkRow.id);
+      for (let q = 0; q < order.quantity; q++) {
+        const att = order.attendees[q] || {};
+        const ticketId = `TEDXCSA-26-${generateCode(6)}`;
+        const attName = sanitizeText(att.name || att.full_name || order.name || `Attendee ${q + 1}`, 100) || `Attendee ${q + 1}`;
+        const attEmail = sanitizeText(att.email || order.email || 'tedxcsacademy@gmail.com', 140).toLowerCase() || 'tedxcsacademy@gmail.com';
+        const attPhone = sanitizeText(att.phone || att.mobile || order.phone || 'Not provided', 30) || 'Not provided';
+        allTicketRows.push({
+          user_id: ownerUid,
+          ticket_id: ticketId,
+          booking_id: bkRow.id,
+          booking_ref: bookingRef,
+          barcode_payload: ticketId.replace(/-/g, ''),
+          signature: generateCode(12),
+          tier_id: tierId,
+          tier_name: order.tierName,
+          seat_zone: 'CS Hall Main Arena',
+          full_name: attName,
+          email: attEmail,
+          phone: attPhone,
+          dob: sanitizeText(att.dob || '2008-01-01', 20) || '2008-01-01',
+          age: Math.max(5, Math.min(100, Number(att.age) || 18)),
+          gender: sanitizeText(att.gender || '', 30) || null,
+          category: sanitizeText(att.category || 'General Guest / Professional', 60) || 'General Guest / Professional',
+          institution: sanitizeText(att.institution || 'Sceene Registration', 100) || 'Sceene Registration',
+          campus: sanitizeText(att.campus || '', 60) || null,
+          grade_or_role: sanitizeText(att.grade || att.role || '', 60) || null,
+          roll_or_id: sanitizeText(att.roll || '', 60) || null,
+          city: sanitizeText(att.city || 'Coimbatore', 60) || 'Coimbatore',
+          dietary: sanitizeText(att.dietary || 'Veg', 30) || 'Veg',
+          tshirt_size: sanitizeText(att.tshirt_size || '', 20) || null,
+          emergency_name: attName,
+          emergency_phone: attPhone,
+          referral_source: 'Sceene',
+          status: 'VERIFIED',
+          checked_in: false
+        });
+      }
+      created++;
+      results.push({ ok: true, duplicate: false, bookingRef, email: order.email, quantity: order.quantity });
+    }
+  }
+
+  for (let i = 0; i < allTicketRows.length; i += 40) {
+    const tChunk = allTicketRows.slice(i, i + 40);
     const tkRes = await fetch(`${sbUrl}/rest/v1/tickets`, {
       method: 'POST',
       headers: sbHeaders,
-      body: JSON.stringify(ticketRows)
+      body: JSON.stringify(tChunk)
     });
     if (!tkRes.ok) {
       const tkErr = await tkRes.text();
-      results.push({ ok: false, error: `Booking created (${bookingRef}) but ticket insert failed: ${tkErr}`, email: order.email });
-      continue;
+      results.push({ ok: false, error: `Ticket batch insert warning: ${tkErr}` });
     }
+  }
 
+  if (created > 0) {
     await fetch(`${sbUrl}/rest/v1/audit_logs`, {
       method: 'POST',
       headers: sbHeaders,
       body: JSON.stringify({
         action: 'SCEENE_ORDER_ISSUED',
         actor: sourceTag,
-        target_id: bookingRef,
-        details: { utr: dedupeKey, email: order.email, quantity: order.quantity, totalAmount: order.totalAmount }
+        target_id: `${created} order(s)`,
+        details: { created, duplicates, sourceTag }
       })
-    });
+    }).catch(() => {});
+  }
 
-    const emailDispatch = sendEmails
-      ? await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: bookingRow.id })
-      : { ok: true, sent: 0, queued: 0 };
-    emailsSent += Number(emailDispatch?.sent || 0);
-    emailsQueued += Number(emailDispatch?.queued || 0);
-    created++;
-    results.push({
-      ok: true,
-      duplicate: false,
-      bookingRef,
-      email: order.email,
-      quantity: order.quantity,
-      emailDispatch
-    });
+  if (sendEmails && createdBookingIds.length > 0) {
+    for (const bId of createdBookingIds) {
+      const emailDispatch = await dispatchVerifiedTicketEmails(env, sbUrl, sbSecret, { bookingId: bId });
+      emailsSent += Number(emailDispatch?.sent || 0);
+      emailsQueued += Number(emailDispatch?.queued || 0);
+    }
   }
 
   return { ok: true, created, duplicates, emailsSent, emailsQueued, results };

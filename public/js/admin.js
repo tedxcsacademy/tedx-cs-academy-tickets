@@ -1032,6 +1032,8 @@ window.AdminApp = (() => {
   }
 
   let parsedSceeneOrders = [];
+  let pendingSceeneReconcileBookings = [];
+  let cachedSceenePreviewCounts = { ready: 0, stale: 0 };
 
   function parseCsvRows(text) {
     const rows = [];
@@ -1094,44 +1096,64 @@ window.AdminApp = (() => {
     const iRegAt = findCol([/registered.?at/, /created.?at/, /timestamp/]);
     const iCoupon = findCol([/coupon/, /promo/]);
     const iBookedBy = findCol([/booked.?by/]);
+    const iRefund = findCol([/refund.?reason/, /^refund$/]);
 
-    const seenKeys = new Map();
+    const seenStableKeys = new Map();
+    const seenLegacyKeys = new Map();
 
     return dataRows
       .map((cols) => {
         const get = (idx, fallbackIdx = -1) => (idx >= 0 ? cols[idx] || '' : fallbackIdx >= 0 && !looksLikeHeader ? cols[fallbackIdx] || '' : '');
-        const email = get(iEmail, 1).trim().toLowerCase();
-        const name = get(iName, 0).trim() || 'Sceene Attendee';
-        const phone = get(iPhone, 2).trim();
+        const email = get(iEmail, 1).trim().toLowerCase().slice(0, 140);
+        const name = (get(iName, 0).trim() || 'Sceene Attendee').slice(0, 100);
+        const phone = get(iPhone, 2).trim().slice(0, 30);
         const status = get(iStatus).trim();
         const qtyRaw = Number(String(get(iQty, 3) || '1').replace(/[^0-9.]/g, '')) || 1;
         const amtRaw = Number(String(get(iAmt, 4) || '0').replace(/[^0-9.]/g, '')) || 0;
-        let orderId = get(iOrder, 5).trim();
-        const tierName = get(iTier, 6).trim() || 'Early Bird Pass';
+        const explicitOrderId = get(iOrder, 5).trim().slice(0, 80);
+        const tierName = (get(iTier, 6).trim() || 'Early Bird Pass').slice(0, 80);
         const registeredAt = get(iRegAt).trim();
-        const coupon = get(iCoupon).trim();
+        const coupon = get(iCoupon).trim().slice(0, 40);
         const bookedBy = get(iBookedBy).trim();
+        const refundReason = get(iRefund).trim();
 
-        if (!orderId) {
-          const tsSlug = (registeredAt || 'na').replace(/[^0-9]/g, '').slice(0, 14) || 'na';
-          const whoSlug = (email || phone || name).replace(/[^a-zA-Z0-9]/g, '').slice(0, 14).toLowerCase();
-          const baseKey = `${tsSlug}-${whoSlug}`;
-          const occ = (seenKeys.get(baseKey) || 0) + 1;
-          seenKeys.set(baseKey, occ);
-          orderId = occ > 1 ? `${baseKey}-${occ}` : baseKey;
+        const tsSlug = (registeredAt || 'na').replace(/[^0-9]/g, '').slice(0, 14) || 'na';
+        const parsedMs = registeredAt ? Date.parse(registeredAt) : NaN;
+        const tsEpoch = Number.isFinite(parsedMs) ? String(Math.floor(parsedMs / 1000)) : tsSlug;
+        const whoSlug = (email || phone || name).replace(/[^a-zA-Z0-9]/g, '').slice(0, 14).toLowerCase();
+        const nameSlug = name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toLowerCase() || 'guest';
+
+        let legacyOrderId = explicitOrderId;
+        if (!legacyOrderId) {
+          const legacyBase = `${tsSlug}-${whoSlug}`;
+          const legacyOcc = (seenLegacyKeys.get(legacyBase) || 0) + 1;
+          seenLegacyKeys.set(legacyBase, legacyOcc);
+          legacyOrderId = legacyOcc > 1 ? `${legacyBase}-${legacyOcc}` : legacyBase;
         }
 
-        const isCancelled = Boolean(status && /(cancel|refund|declin|reject|void|fail)/i.test(status));
+        let orderId = explicitOrderId;
+        if (!orderId) {
+          const stableBase = `${tsEpoch}-${nameSlug}-${whoSlug}`.slice(0, 64);
+          const stableOcc = (seenStableKeys.get(stableBase) || 0) + 1;
+          seenStableKeys.set(stableBase, stableOcc);
+          orderId = stableOcc > 1 ? `${stableBase}-${stableOcc}` : stableBase;
+        }
+
+        const isCancelled = Boolean(
+          refundReason ||
+            (status && /(cancel|refund|declin|reject|void|fail|not.?going|removed|unpaid|expired|pending|waitlist)/i.test(status))
+        );
 
         return {
           order_id: orderId,
+          legacy_order_id: legacyOrderId,
           name,
           email,
           phone,
           status: status || 'Going',
           isCancelled,
           quantity: Math.max(1, Math.min(5, Math.round(qtyRaw))),
-          amount: amtRaw,
+          amount: Math.round(amtRaw * 100) / 100,
           tier_name: tierName,
           registered_at: registeredAt,
           coupon,
@@ -1139,6 +1161,51 @@ window.AdminApp = (() => {
         };
       })
       .filter((o) => o.email || o.phone);
+  }
+
+  /** Return all deterministic UTR keys associated with a parsed Sceene CSV order. */
+  function getSceeneMatchKeys(order) {
+    const keys = [];
+    if (order.order_id) keys.push(`sceene-${order.order_id}`.toLowerCase());
+    if (order.legacy_order_id) keys.push(`sceene-${order.legacy_order_id}`.toLowerCase());
+    keys.push(`sceene-${(order.email || order.phone).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}-${Math.round(order.amount || 0)}`.toLowerCase());
+    return [...new Set(keys)];
+  }
+
+  /** Match a Sceene CSV row 1-to-1 against unconsumed VERIFIED Sceene DB bookings. */
+  function findMatchingSceeneDbBooking(order, sceeneDbBookings, consumedIds) {
+    const candidateKeys = getSceeneMatchKeys(order);
+    for (const b of sceeneDbBookings) {
+      if (consumedIds.has(b.id)) continue;
+      const utr = String(b.utr_number || '').trim().toLowerCase();
+      if (utr && candidateKeys.includes(utr)) return b;
+    }
+
+    const em = String(order.email || '').trim().toLowerCase();
+    const nm = String(order.name || '').trim().toLowerCase();
+    const amtRounded = Math.round(Number(order.amount || 0));
+    if (em && em !== 'tedxcsacademy@gmail.com') {
+      for (const b of sceeneDbBookings) {
+        if (consumedIds.has(b.id)) continue;
+        if (
+          String(b.primary_email || '').trim().toLowerCase() === em &&
+          String(b.primary_name || '').trim().toLowerCase() === nm &&
+          Math.round(Number(b.total_amount || 0)) === amtRounded
+        ) {
+          return b;
+        }
+      }
+      for (const b of sceeneDbBookings) {
+        if (consumedIds.has(b.id)) continue;
+        if (
+          String(b.primary_email || '').trim().toLowerCase() === em &&
+          Math.round(Number(b.total_amount || 0)) === amtRounded
+        ) {
+          return b;
+        }
+      }
+    }
+    return null;
   }
 
   /** Compute deterministic Sceene deduplication key stored in bookings.utr_number. */
@@ -1300,36 +1367,74 @@ window.AdminApp = (() => {
     document.getElementById('admin-modal').classList.add('open');
   }
 
+  function updateSceeneConfirmBtn() {
+    const btn = document.getElementById('sceene-import-confirm-btn');
+    const noteEl = document.getElementById('sceene-confirm-note');
+    const reconcileChecked = Boolean(document.getElementById('sceene-reconcile-extras')?.checked);
+    const addCount = cachedSceenePreviewCounts.ready;
+    const remCount = reconcileChecked ? cachedSceenePreviewCounts.stale : 0;
+
+    if (noteEl) {
+      const parts = [];
+      if (addCount > 0) parts.push(`import ${addCount} new guest${addCount === 1 ? '' : 's'}`);
+      if (remCount > 0) parts.push(`remove ${remCount} extra/cancelled row${remCount === 1 ? '' : 's'}`);
+      noteEl.textContent =
+        parts.length > 0
+          ? `Will ${parts.join(' & ')}.`
+          : 'All valid guests are synced cleanly with Sceene.';
+    }
+    if (btn) {
+      btn.disabled = addCount === 0 && remCount === 0;
+      if (addCount > 0 && remCount > 0) {
+        btn.textContent = `✓ Sync ${addCount} New & Remove ${remCount} Extra`;
+      } else if (remCount > 0) {
+        btn.textContent = `✓ Clean Up ${remCount} Extra Sceene Row${remCount === 1 ? '' : 's'}`;
+      } else {
+        btn.textContent = `✓ Sync ${addCount} Confirmed Guest${addCount === 1 ? '' : 's'}`;
+      }
+    }
+  }
+
   function previewSceeneImport() {
     const outEl = document.getElementById('sceene-import-results');
     try {
       const raw = document.getElementById('sceene-csv-input')?.value || '';
       const orders = parseSceeneOrdersInput(raw);
-      const activeOrders = orders.filter((o) => !o.isCancelled);
-      parsedSceeneOrders = activeOrders;
       if (orders.length === 0) {
         outEl.innerHTML = `<div class="sceene-alert sceene-alert--error">No valid guest rows found. Make sure CSV headers include Email or Phone.</div>`;
         return;
       }
 
-      const existingUtrs = new Set((dashboardData?.bookings || []).map((b) => String(b.utr_number || '').toLowerCase()));
+      const dbSceeneVerified = (dashboardData?.bookings || []).filter(
+        (b) => b.status === 'VERIFIED' && getBookingSource(b) === 'SCEENE'
+      );
+      const consumedDbIds = new Set();
+      const newOrders = [];
       let readyCount = 0;
       let dupCount = 0;
       let cancelledCount = 0;
+      let activeRevenue = 0;
+      let activeHeadcount = 0;
 
       const rowsHtml = orders
         .map((o) => {
-          const isDup = existingUtrs.has(getSceeneDedupeKey(o).toLowerCase());
           let statusPill = '';
           if (o.isCancelled) {
             cancelledCount++;
             statusPill = `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`;
-          } else if (isDup) {
-            dupCount++;
-            statusPill = '<span class="status-pill sceene-pill-muted">Already Synced</span>';
           } else {
-            readyCount++;
-            statusPill = '<span class="status-pill status-VERIFIED">Ready</span>';
+            activeHeadcount += Number(o.quantity || 1);
+            activeRevenue += Number(o.amount || 0);
+            const matchedDb = findMatchingSceeneDbBooking(o, dbSceeneVerified, consumedDbIds);
+            if (matchedDb) {
+              consumedDbIds.add(matchedDb.id);
+              dupCount++;
+              statusPill = '<span class="status-pill sceene-pill-muted">Already Synced</span>';
+            } else {
+              newOrders.push(o);
+              readyCount++;
+              statusPill = '<span class="status-pill status-VERIFIED">New • Ready</span>';
+            }
           }
           const metaExtra = [
             o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
@@ -1354,29 +1459,73 @@ window.AdminApp = (() => {
         })
         .join('');
 
+      const staleExtras = dbSceeneVerified.filter((b) => !consumedDbIds.has(b.id));
+      parsedSceeneOrders = newOrders;
+      pendingSceeneReconcileBookings = staleExtras;
+      cachedSceenePreviewCounts = { ready: readyCount, stale: staleExtras.length };
+
+      const staleRowsHtml = staleExtras
+        .map(
+          (b) => `
+          <tr style="background:rgba(245,158,11,0.08);">
+            <td>
+              <strong>${escapeHtml(b.primary_name || 'Sceene Attendee')}</strong>
+              <div class="sceene-row-sub">${escapeHtml(b.primary_email || b.primary_phone || b.booking_ref)}</div>
+            </td>
+            <td>
+              <span>${Number(b.quantity || 1)}× ${escapeHtml(b.tier_name || 'Pass')}</span>
+              <div class="sceene-row-tag" style="font-family:var(--font-mono);">${escapeHtml(b.booking_ref)}</div>
+            </td>
+            <td style="font-family:var(--font-mono);white-space:nowrap;">${formatINR(b.total_amount)}</td>
+            <td><span class="status-pill status-REJECTED">Extra / Cancelled in DB</span></td>
+          </tr>
+        `
+        )
+        .join('');
+
+      const isLikelyFullCsv = activeHeadcount >= 15;
+
       outEl.innerHTML = `
         <div class="sceene-preview-stats">
           <div class="sceene-stat-chip">
-            <span>Total Parsed</span>
-            <strong>${orders.length}</strong>
+            <span>CSV Active</span>
+            <strong>${activeHeadcount} (${formatINR(activeRevenue)})</strong>
           </div>
           <div class="sceene-stat-chip sceene-stat-chip--green">
-            <span>Ready to Import</span>
+            <span>New to Import</span>
             <strong>${readyCount}</strong>
           </div>
           <div class="sceene-stat-chip">
-            <span>Duplicates</span>
+            <span>Already Synced</span>
             <strong>${dupCount}</strong>
           </div>
-          ${cancelledCount > 0 ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Skipped</span><strong>${cancelledCount}</strong></div>` : ''}
+          ${
+            staleExtras.length > 0
+              ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Extra in DB</span><strong>${staleExtras.length}</strong></div>`
+              : cancelledCount > 0
+                ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Skipped</span><strong>${cancelledCount}</strong></div>`
+                : ''
+          }
         </div>
 
         <div class="table-wrap sceene-preview-table-wrap">
           <table class="data-table">
             <thead><tr><th>Guest</th><th>Pass</th><th>Paid</th><th>Status</th></tr></thead>
-            <tbody>${rowsHtml}</tbody>
+            <tbody>${staleRowsHtml}${rowsHtml}</tbody>
           </table>
         </div>
+
+        ${
+          staleExtras.length > 0
+            ? `<label class="sceene-option-row" for="sceene-reconcile-extras" style="border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.08);">
+                <input type="checkbox" id="sceene-reconcile-extras" ${isLikelyFullCsv ? 'checked' : ''} onchange="window.AdminApp.updateSceeneConfirmBtn()" />
+                <div>
+                  <strong style="color:#fcd34d;">Remove ${staleExtras.length} extra/cancelled/duplicate Sceene row${staleExtras.length === 1 ? '' : 's'} not in this CSV</strong>
+                  <span>Syncs your website count (${dbSceeneVerified.length} → ${activeHeadcount}) &amp; revenue cleanly to match Sceene. Never touches Hostel or Lunch batches.</span>
+                </div>
+              </label>`
+            : ''
+        }
 
         <label class="sceene-option-row" for="sceene-send-emails">
           <input type="checkbox" id="sceene-send-emails" />
@@ -1387,12 +1536,11 @@ window.AdminApp = (() => {
         </label>
 
         <div class="sceene-confirm-bar">
-          <span class="sceene-confirm-note">${readyCount > 0 ? `${readyCount} guest${readyCount === 1 ? '' : 's'} ready to verify.` : 'All valid guests are already verified.'}</span>
-          <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()" ${readyCount === 0 ? 'disabled' : ''}>
-            ✓ Sync ${readyCount} Confirmed Guest${readyCount === 1 ? '' : 's'}
-          </button>
+          <span class="sceene-confirm-note" id="sceene-confirm-note"></span>
+          <button type="button" class="btn btn-success" id="sceene-import-confirm-btn" onclick="window.AdminApp.confirmSceeneImport()"></button>
         </div>
       `;
+      updateSceeneConfirmBtn();
     } catch (err) {
       if (outEl) {
         outEl.innerHTML = `<div class="sceene-alert sceene-alert--error">Preview error: ${escapeHtml(err.message || String(err))}</div>`;
@@ -1405,16 +1553,26 @@ window.AdminApp = (() => {
     let duplicates = 0;
     let emailsSent = 0;
     const errors = [];
-    const existingUtrs = new Set((dashboardData?.bookings || []).map((b) => String(b.utr_number || '').toLowerCase()));
+
+    // Fetch fresh Sceene rows from DB so partial Worker imports never cause duplicates
+    const { data: freshDbSceene } = await SB.client
+      .from('bookings')
+      .select('id, booking_ref, utr_number, primary_email, primary_name, total_amount, status')
+      .or('payment_method.eq.SCEENE,utr_number.ilike.SCEENE-%');
+
+    const sceeneDbRows = Array.isArray(freshDbSceene) ? freshDbSceene : [];
+    const consumedIds = new Set();
     const now = new Date().toISOString();
 
     for (const o of orders) {
-      const dedupeKey = getSceeneDedupeKey(o);
-      if (existingUtrs.has(dedupeKey.toLowerCase())) {
+      const matched = findMatchingSceeneDbBooking(o, sceeneDbRows, consumedIds);
+      if (matched) {
+        consumedIds.add(matched.id);
         duplicates++;
         continue;
       }
 
+      const dedupeKey = getSceeneDedupeKey(o);
       const bookingRef = `TEDX-SC-${SB.generateCode(6)}`;
       const qty = Math.max(1, Math.min(5, Number(o.quantity) || 1));
       const totalAmount = Number(o.amount || 0);
@@ -1423,35 +1581,54 @@ window.AdminApp = (() => {
       const lowerTier = tierName.toLowerCase();
       const tierId = lowerTier.includes('early') ? 'early-bird' : lowerTier.includes('standard') ? 'standard' : 'early-bird';
 
-      const { data: bkRow, error: bkErr } = await SB.client
+      const baseBookingPayload = {
+        user_id: currentUser.id,
+        user_email: o.email || currentUser.email,
+        booking_ref: bookingRef,
+        primary_name: o.name || 'Sceene Attendee',
+        primary_email: o.email || currentUser.email,
+        primary_phone: o.phone || 'Not provided',
+        tier_id: tierId,
+        tier_name: tierName,
+        unit_price: unitPrice,
+        quantity: qty,
+        total_amount: totalAmount,
+        payment_method: 'SCEENE',
+        payment_provider: 'SCEENE',
+        utr_number: dedupeKey,
+        payment_date: (o.registered_at || now).slice(0, 16),
+        payment_note: `Imported via Sceene CSV${o.coupon ? ` • Coupon ${o.coupon}` : ''}`,
+        screenshot_path: '',
+        status: 'VERIFIED',
+        verified_by: currentUser.email,
+        verified_at: now
+      };
+
+      let { data: bkRow, error: bkErr } = await SB.client
         .from('bookings')
-        .insert({
-          user_id: currentUser.id,
-          user_email: o.email || currentUser.email,
-          booking_ref: bookingRef,
-          primary_name: o.name || 'Sceene Attendee',
-          primary_email: o.email || currentUser.email,
-          primary_phone: o.phone || 'Not provided',
-          tier_id: tierId,
-          tier_name: tierName,
-          unit_price: unitPrice,
-          quantity: qty,
-          total_amount: totalAmount,
-          payment_method: 'SCEENE',
-          payment_provider: 'SCEENE',
-          utr_number: dedupeKey,
-          payment_date: (o.registered_at || now).slice(0, 16),
-          payment_note: `Imported via Sceene CSV${o.coupon ? ` • Coupon ${o.coupon}` : ''}`,
-          screenshot_path: '',
-          status: 'VERIFIED',
-          verified_by: currentUser.email,
-          verified_at: now
-        })
+        .insert(baseBookingPayload)
         .select()
         .single();
 
-      if (bkErr) {
-        errors.push(`${o.email || o.name}: ${bkErr.message}`);
+      if (bkErr && String(bkErr.message || '').includes('idx_bookings_unique_verified_paise')) {
+        const roundedTotal = Math.round(totalAmount);
+        const roundedUnit = qty > 0 ? Math.round(roundedTotal / qty) : roundedTotal;
+        const retryRes = await SB.client
+          .from('bookings')
+          .insert({
+            ...baseBookingPayload,
+            total_amount: roundedTotal,
+            unit_price: roundedUnit,
+            payment_note: `${baseBookingPayload.payment_note} • Exact ₹${totalAmount}`
+          })
+          .select()
+          .single();
+        bkRow = retryRes.data;
+        bkErr = retryRes.error;
+      }
+
+      if (bkErr || !bkRow) {
+        errors.push(`${o.email || o.name}: ${bkErr?.message || 'Booking insert failed'}`);
         continue;
       }
 
@@ -1492,23 +1669,31 @@ window.AdminApp = (() => {
 
       const { error: tkErr } = await SB.client.from('tickets').insert(ticketRows);
       if (tkErr) {
+        await SB.client.from('bookings').delete().eq('id', bkRow.id);
         errors.push(`${o.email || o.name} tickets: ${tkErr.message}`);
         continue;
       }
 
-      await SB.client.from('audit_logs').insert({
-        actor_id: currentUser.id,
-        action: 'SCEENE_ORDER_ISSUED',
-        actor: currentUser.email,
-        target_id: bookingRef,
-        details: { utr: dedupeKey, email: o.email, quantity: qty, totalAmount }
-      });
-
-      existingUtrs.add(dedupeKey.toLowerCase());
+      sceeneDbRows.push(bkRow);
+      consumedIds.add(bkRow.id);
       created++;
       if (sendEmails) {
         const mailRes = await sendTicketEmail({ bookingId: bkRow.id, silent: true, skipReload: true });
         emailsSent += Number(mailRes?.sent || 0);
+      }
+    }
+
+    if (created > 0) {
+      try {
+        await SB.client.from('audit_logs').insert({
+          actor_id: currentUser.id,
+          action: 'SCEENE_ORDER_ISSUED',
+          actor: currentUser.email,
+          target_id: `${created} order(s)`,
+          details: { created, duplicates }
+        });
+      } catch {
+        // non-fatal audit write
       }
     }
     return { ok: errors.length === 0 || created > 0, created, duplicates, emailsSent, errors };
@@ -1516,58 +1701,98 @@ window.AdminApp = (() => {
 
   async function confirmSceeneImport() {
     const outEl = document.getElementById('sceene-import-results');
-    if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) {
-      previewSceeneImport();
-      if (!parsedSceeneOrders || parsedSceeneOrders.length === 0) return;
-    }
     const sendEmails = Boolean(document.getElementById('sceene-send-emails')?.checked);
+    const reconcileExtras = Boolean(document.getElementById('sceene-reconcile-extras')?.checked);
     const btn = document.getElementById('sceene-import-confirm-btn');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = sendEmails ? 'Importing & Sending E-Tickets...' : 'Importing Verified Orders...';
+      btn.textContent = sendEmails ? 'Syncing & Sending E-Tickets...' : 'Syncing with Sceene...';
     }
     try {
       const session = await SB.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Admin session expired — please refresh.');
 
-      let data = null;
+      let totalCreated = 0;
+      let totalDuplicates = 0;
+      let totalEmailsSent = 0;
+      let removedExtras = 0;
       let usedFallback = false;
-      try {
-        const res = await fetch('/api/admin/import-sceene-orders', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({ orders: parsedSceeneOrders, fallbackUid: currentUser?.id, sendEmails })
-        });
-        data = await res.json().catch(() => ({}));
-        const workerRowErr = (data.results || []).find((r) => r && r.ok === false);
-        if (!res.ok || data.ok === false || ((data.created || 0) === 0 && (data.duplicates || 0) === 0 && workerRowErr)) {
-          throw new Error(data.error || workerRowErr?.error || `HTTP ${res.status}`);
-        }
-      } catch (workerErr) {
-        usedFallback = true;
-        data = await importSceeneOrdersDirectClient(parsedSceeneOrders, sendEmails);
-        if (!data.created && !data.duplicates && data.errors?.length) {
-          throw new Error(data.errors.join(' | ') || workerErr.message);
+      const allRowErrors = [];
+
+      // Import only NEW orders, chunked in batches of 25 to avoid Worker subrequest timeouts
+      for (let i = 0; i < parsedSceeneOrders.length; i += 25) {
+        const chunk = parsedSceeneOrders.slice(i, i + 25);
+        try {
+          const res = await fetch('/api/admin/import-sceene-orders', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ orders: chunk, fallbackUid: currentUser?.id, sendEmails })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.ok === false) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          totalCreated += Number(data.created || 0);
+          totalDuplicates += Number(data.duplicates || 0);
+          totalEmailsSent += Number(data.emailsSent || 0);
+          const chunkErrors = (data.results || []).filter((r) => r && r.ok === false).map((r) => r.error || 'Failed row');
+          if (chunkErrors.length > 0 && Number(data.created || 0) === 0 && Number(data.duplicates || 0) === 0) {
+            throw new Error(chunkErrors[0]);
+          }
+          allRowErrors.push(...chunkErrors);
+        } catch (_workerErr) {
+          usedFallback = true;
+          const fb = await importSceeneOrdersDirectClient(chunk, sendEmails);
+          totalCreated += Number(fb.created || 0);
+          totalDuplicates += Number(fb.duplicates || 0);
+          totalEmailsSent += Number(fb.emailsSent || 0);
+          if (fb.errors?.length) allRowErrors.push(...fb.errors);
         }
       }
 
-      const rowErrors = (data.results || [])
-        .filter((r) => r && r.ok === false)
-        .map((r) => r.error || 'Failed row')
-        .concat(data.errors || []);
-
-      if (data.created === 0 && data.duplicates === 0 && rowErrors.length > 0) {
-        throw new Error(rowErrors[0]);
+      if (reconcileExtras && pendingSceeneReconcileBookings.length > 0) {
+        const removeIds = pendingSceeneReconcileBookings.map((b) => Number(b.id)).filter((id) => Number.isFinite(id));
+        for (let i = 0; i < removeIds.length; i += 50) {
+          const idChunk = removeIds.slice(i, i + 50);
+          const { error: delErr } = await SB.client.from('bookings').delete().in('id', idChunk);
+          if (delErr) {
+            allRowErrors.push(`Cleanup failed: ${delErr.message}`);
+          } else {
+            removedExtras += idChunk.length;
+          }
+        }
+        if (removedExtras > 0) {
+          try {
+            await SB.client.from('audit_logs').insert({
+              actor_id: currentUser.id,
+              action: 'SCEENE_CSV_RECONCILED',
+              actor: currentUser.email,
+              target_id: `${removedExtras} extra order(s)`,
+              details: { refs: pendingSceeneReconcileBookings.map((b) => b.booking_ref) }
+            });
+          } catch {
+            // non-fatal
+          }
+        }
       }
 
-      const summaryMsg = `Issued ${data.created || 0} verified TEDx booking(s) (${data.duplicates || 0} skipped duplicate, ${data.emailsSent || 0} email(s) sent${usedFallback ? ' via Admin RLS' : ''}).`;
+      if (totalCreated === 0 && totalDuplicates === 0 && removedExtras === 0 && allRowErrors.length > 0) {
+        throw new Error(allRowErrors[0]);
+      }
+
+      const msgParts = [`Synced ${totalCreated} new Sceene guest(s)`];
+      if (totalDuplicates > 0) msgParts.push(`${totalDuplicates} skipped duplicate`);
+      if (removedExtras > 0) msgParts.push(`${removedExtras} stale/cancelled removed`);
+      if (totalEmailsSent > 0) msgParts.push(`${totalEmailsSent} email(s) sent`);
+      const summaryMsg = `${msgParts.join(' • ')}${usedFallback ? ' (via Admin RLS)' : ''}.`;
+
       toast(summaryMsg, 'success');
-      if (rowErrors.length > 0 && outEl) {
-        outEl.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:var(--amber-bg);border:1px solid rgba(245,158,11,0.4);color:#fde68a;font-size:0.84rem;">${escapeHtml(summaryMsg)}<br/>Warnings: ${escapeHtml(rowErrors.join('; '))}</div>`;
+      if (allRowErrors.length > 0 && outEl) {
+        outEl.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:var(--amber-bg);border:1px solid rgba(245,158,11,0.4);color:#fde68a;font-size:0.84rem;">${escapeHtml(summaryMsg)}<br/>Warnings: ${escapeHtml(allRowErrors.join('; '))}</div>`;
       } else {
         closeModal();
       }
@@ -1575,15 +1800,17 @@ window.AdminApp = (() => {
     } catch (err) {
       toast(err.message || 'Import failed.');
       if (outEl) {
+        const existingErr = outEl.querySelector('.sceene-alert--error');
+        if (existingErr) existingErr.remove();
         const errBox = document.createElement('div');
-        errBox.style.cssText =
-          'margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--crimson-bg);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;font-size:0.84rem;';
+        errBox.className = 'sceene-alert sceene-alert--error';
+        errBox.style.marginTop = '10px';
         errBox.textContent = `Import error: ${err.message || 'Unknown error'}`;
         outEl.appendChild(errBox);
       }
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '✓ Retry Sync Confirmed Guests';
+        btn.textContent = '✓ Retry Sync';
       }
     }
   }
@@ -3686,6 +3913,7 @@ window.AdminApp = (() => {
     confirmBulkVerify,
     openSceeneImportModal,
     previewSceeneImport,
+    updateSceeneConfirmBtn,
     confirmSceeneImport,
     openBulkHostelModal,
     submitBulkHostelGenerate,
