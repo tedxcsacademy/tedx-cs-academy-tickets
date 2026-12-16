@@ -304,10 +304,12 @@ window.BookingApp = (() => {
     if (Number(t.remaining || 0) <= 0) {
       return { state: 'SOLD_OUT', open: false, label: 'Sold Out' };
     }
+    const fillingFast = Number(t.remaining || 0) <= 25;
     return {
       state: 'OPEN',
       open: true,
-      label: Number(t.remaining || 0) <= 25 ? 'Filling Fast 🔥' : 'Available Now'
+      fillingFast,
+      label: fillingFast ? 'Filling Fast' : 'Available Now'
     };
   }
 
@@ -1011,7 +1013,9 @@ window.BookingApp = (() => {
       } else if (anyOpen) {
         const fillingFast = (stats.remainingTotal ?? 100) <= 25;
         pill.className = fillingFast ? 'status-pill status-PENDING_VERIFICATION' : 'status-pill status-VERIFIED';
-        pill.textContent = fillingFast ? 'Filling Fast 🔥' : 'Regular Sale Live';
+        pill.innerHTML = fillingFast
+          ? '<span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast'
+          : 'Regular Sale Live';
       } else if (ebState.state === 'UPCOMING') {
         pill.className = 'status-pill status-PENDING_VERIFICATION';
         pill.textContent = ebState.label;
@@ -1019,6 +1023,22 @@ window.BookingApp = (() => {
         pill.className = 'status-pill status-REJECTED';
         pill.textContent = 'Registration Closed';
       }
+    }
+
+    const totalCap = Math.max(1, Number(stats.totalCapacity || 100));
+    const totalBooked = Math.max(0, Number(stats.totalBooked || 0));
+    const pctFilled = Math.max(12, Math.min(96, Math.round((totalBooked / totalCap) * 100)));
+    const capFillEl = document.getElementById('hero-capacity-fill');
+    if (capFillEl) capFillEl.style.width = `${pctFilled}%`;
+    const scarcityMetaEl = document.getElementById('hero-scarcity-meta');
+    if (scarcityMetaEl) {
+      const rem = Math.max(0, Number(stats.remainingTotal ?? 0));
+      scarcityMetaEl.innerHTML =
+        rem <= 0
+          ? '<span style="color:#fca5a5;">Sold Out</span><span style="color:var(--text-muted);font-weight:600;">100% Booked</span>'
+          : rem <= 25
+            ? '<span style="color:#fbbf24;">Final seats remaining</span><span style="color:var(--text-muted);font-weight:600;">Filling Fast</span>'
+            : '<span style="color:var(--green);">Registration open</span><span style="color:var(--text-muted);font-weight:600;">Limited Capacity</span>';
     }
 
     renderHeroPricingSummary(config?.tiers || []);
@@ -1046,17 +1066,18 @@ window.BookingApp = (() => {
         const ended = st.state === 'ENDED';
         const priceStr = formatINR(t.price);
         const label = `${escapeHtml(t.name)}${escapeHtml(formatTierDateRange(t))}`;
+        const rowClass = ended ? 'hero-price-row is-ended' : st.open ? 'hero-price-row is-active' : 'hero-price-row';
         return `
-          <div style="display:flex;justify-content:space-between;align-items:center;${ended ? 'opacity:0.65;' : ''}">
-            <span style="color:${ended ? 'var(--text-muted)' : 'var(--text-secondary)'};font-weight:${st.open ? '700' : '600'};${ended ? 'text-decoration:line-through;' : ''}">${label}</span>
-            <strong style="color:${st.open ? '#ff5d77' : ended ? 'var(--text-muted)' : '#ffffff'};${ended ? 'text-decoration:line-through;' : ''}">${priceStr}</strong>
+          <div class="${rowClass}">
+            <span style="color:${ended ? 'var(--text-muted)' : st.open ? '#ffffff' : 'var(--text-secondary)'};font-weight:${st.open ? '700' : '600'};">${label}</span>
+            <strong style="color:${st.open ? '#ff5d77' : ended ? 'var(--text-muted)' : '#ffffff'};${ended ? 'text-decoration:line-through;' : 'font-size:0.95rem;'}">${priceStr}</strong>
           </div>`;
       })
       .join('');
     box.innerHTML = `
       ${rows}
-      <div style="font-size:0.73rem;color:var(--text-muted);border-top:1px dashed var(--border-subtle);padding-top:6px;">
-        * Prices shown are without taxes &amp; platform fees.
+      <div style="font-size:0.72rem;color:var(--text-muted);border-top:1px dashed var(--border-subtle);padding:6px 4px 0;">
+        * Prices exclude applicable taxes &amp; platform fees.
       </div>`;
   }
 
@@ -1120,34 +1141,37 @@ window.BookingApp = (() => {
             : '';
         const statusColor =
           st.state === 'OPEN'
-            ? Number(t.remaining || 0) <= 25
+            ? st.fillingFast
               ? '#fbbf24'
               : 'var(--green)'
             : st.state === 'UPCOMING'
               ? 'var(--amber)'
               : 'var(--crimson)';
+        const statusMarkup =
+          st.state === 'OPEN' && st.fillingFast
+            ? `<span style="display:inline-flex;align-items:center;gap:7px;color:#fbbf24;font-weight:700;"><span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast • Limited Seats</span>`
+            : `<span style="color:${statusColor};font-weight:700;">${escapeHtml(st.label)}</span>`;
         const rightLabel = !st.open
           ? st.state === 'UPCOMING'
             ? 'Coming Soon'
             : 'Unavailable'
           : isUserAlreadyRegistered()
-            ? '✓ Registered'
-            : 'Register →';
+            ? '<span class="status-pill status-VERIFIED" style="font-size:0.76rem;">✓ Registered</span>'
+            : '<span class="tier-cta-pill">Register Now →</span>';
         return `
           <div class="tier-card ${isSel ? 'selected' : ''}" style="${st.open ? '' : 'opacity:0.78;'}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
-            <span class="tier-badge">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <span class="tier-badge" style="margin-bottom:0;">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
+              ${st.state === 'OPEN' && st.fillingFast ? '<span class="status-pill status-PENDING_VERIFICATION" style="font-size:0.66rem;gap:5px;"><span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast</span>' : ''}
+            </div>
             <h3 class="tier-name">${escapeHtml(t.name)}</h3>
             <div class="tier-price">${formatINR(t.price)}${origHtml} <span>/ person</span></div>
             <div style="font-size:0.76rem;color:var(--text-muted);font-weight:600;margin:-4px 0 8px;">Without taxes • Applicable taxes &amp; platform fees extra at checkout</div>
             <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(t.description || '')}</p>
             <ul class="tier-perks">${perksHtml}</ul>
             <div class="tier-footer">
-              <span style="color:${statusColor};font-weight:700;">
-                ${escapeHtml(st.label)}
-              </span>
-              <span style="font-weight:800;color:${isSel ? 'var(--ted-red)' : st.open ? '#fff' : 'var(--text-muted)'};">
-                ${rightLabel}
-              </span>
+              ${statusMarkup}
+              <span>${rightLabel}</span>
             </div>
           </div>
         `;
