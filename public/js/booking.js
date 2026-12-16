@@ -596,19 +596,28 @@ window.BookingApp = (() => {
   function isTicketOwnedByAccount(t, userEmail) {
     const acctEmail = String(userEmail || '').trim().toLowerCase();
     const ticketEmail = String(t?.email || '').trim().toLowerCase();
-    if (acctEmail && ticketEmail && ticketEmail === acctEmail) return true;
     const ref = String(t?.booking_ref || '').toUpperCase();
     const tid = String(t?.ticket_id || '').toUpperCase();
     const rs = String(t?.referral_source || '').toLowerCase();
+    const tierId = String(t?.tier_id || '').toLowerCase();
+    const isMealCoupon =
+      ref.startsWith('TEDX-LN-') ||
+      ref.startsWith('TEDX-SN-') ||
+      tid.startsWith('TEDXLUNCH') ||
+      tid.startsWith('TEDXSNACK') ||
+      tierId === 'lunch-coupon' ||
+      tierId === 'snack-coupon' ||
+      rs.includes('lunch') ||
+      rs.includes('snack');
+    if (isMealCoupon) return false;
+    if (acctEmail && ticketEmail && ticketEmail === acctEmail) return true;
     const isAdminIssuedBatch =
       ref.startsWith('TEDX-SC-') ||
       ref.startsWith('SC-') ||
       ref.startsWith('TEDX-HS-') ||
-      ref.startsWith('TEDX-LN-') ||
-      tid.startsWith('TEDXLUNCH') ||
+      tierId === 'hostel-pass' ||
       rs.includes('sceene') ||
-      rs.includes('hostel') ||
-      rs.includes('lunch');
+      rs.includes('hostel');
     return !isAdminIssuedBatch;
   }
 
