@@ -304,7 +304,11 @@ window.BookingApp = (() => {
     if (Number(t.remaining || 0) <= 0) {
       return { state: 'SOLD_OUT', open: false, label: 'Sold Out' };
     }
-    return { state: 'OPEN', open: true, label: 'Available Now' };
+    return {
+      state: 'OPEN',
+      open: true,
+      label: Number(t.remaining || 0) <= 25 ? 'Filling Fast 🔥' : 'Available Now'
+    };
   }
 
   async function loadConfigFromSupabaseOrApi() {
@@ -1005,8 +1009,9 @@ window.BookingApp = (() => {
         pill.className = 'status-pill status-VERIFIED';
         pill.textContent = 'Early Bird Live';
       } else if (anyOpen) {
-        pill.className = 'status-pill status-VERIFIED';
-        pill.textContent = 'Regular Sale Live';
+        const fillingFast = (stats.remainingTotal ?? 100) <= 25;
+        pill.className = fillingFast ? 'status-pill status-PENDING_VERIFICATION' : 'status-pill status-VERIFIED';
+        pill.textContent = fillingFast ? 'Filling Fast 🔥' : 'Regular Sale Live';
       } else if (ebState.state === 'UPCOMING') {
         pill.className = 'status-pill status-PENDING_VERIFICATION';
         pill.textContent = ebState.label;
@@ -1114,7 +1119,13 @@ window.BookingApp = (() => {
             ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:1.1rem;font-weight:700;margin-left:8px;">${formatINR(t.originalPrice)}</span>`
             : '';
         const statusColor =
-          st.state === 'OPEN' ? 'var(--green)' : st.state === 'UPCOMING' ? 'var(--amber)' : 'var(--crimson)';
+          st.state === 'OPEN'
+            ? Number(t.remaining || 0) <= 25
+              ? '#fbbf24'
+              : 'var(--green)'
+            : st.state === 'UPCOMING'
+              ? 'var(--amber)'
+              : 'var(--crimson)';
         const rightLabel = !st.open
           ? st.state === 'UPCOMING'
             ? 'Coming Soon'
