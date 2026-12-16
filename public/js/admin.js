@@ -2005,6 +2005,7 @@ window.AdminApp = (() => {
     mode = 'HOSTEL_BULK',
     groupName,
     tierName,
+    seatZone,
     unitPrice,
     startNumber,
     count,
@@ -2048,6 +2049,7 @@ window.AdminApp = (() => {
             count,
             attendees: parsedNames,
             tierName,
+            seatZone,
             unitPrice,
             sendEmails,
             fallbackUid: currentUser?.id
@@ -2146,7 +2148,7 @@ window.AdminApp = (() => {
               signature: SB.generateCode(12),
               tier_id: tierId,
               tier_name: tierName,
-              seat_zone: isMeal ? 'Dining Counter • CS Hall' : 'CS Hall Main Arena',
+              seat_zone: seatZone || (isMeal ? 'Dining Counter • CS Hall' : 'CS Hall Main Arena'),
               full_name: att.fullName,
               email: att.email,
               phone: att.phone,
@@ -2471,7 +2473,99 @@ window.AdminApp = (() => {
     w.document.close();
   }
 
+  const MEAL_COLOR_THEMES = {
+    amber: {
+      key: 'amber',
+      label: 'Gold / Amber',
+      cardBg: 'linear-gradient(135deg, #fef3c7 0%, #fffbeb 60%, #fde68a 100%)',
+      previewBg: '#fef3c7',
+      border: '#d97706',
+      ribbonBg: '#78350f',
+      ribbonStripe: '#f59e0b',
+      validBg: '#f59e0b',
+      validFg: '#111827',
+      tagBg: '#fde68a',
+      tagFg: '#78350f',
+      accentFg: '#b45309'
+    },
+    crimson: {
+      key: 'crimson',
+      label: 'Rose / Crimson',
+      cardBg: 'linear-gradient(135deg, #ffe4e6 0%, #fff1f2 60%, #fecdd3 100%)',
+      previewBg: '#ffe4e6',
+      border: '#e11d48',
+      ribbonBg: '#881337',
+      ribbonStripe: '#fb7185',
+      validBg: '#fb7185',
+      validFg: '#ffffff',
+      tagBg: '#fecdd3',
+      tagFg: '#881337',
+      accentFg: '#be123c'
+    },
+    teal: {
+      key: 'teal',
+      label: 'Teal / Mint',
+      cardBg: 'linear-gradient(135deg, #ccfbf1 0%, #f0fdfa 60%, #99f6e4 100%)',
+      previewBg: '#ccfbf1',
+      border: '#0d9488',
+      ribbonBg: '#134e4a',
+      ribbonStripe: '#14b8a6',
+      validBg: '#14b8a6',
+      validFg: '#042f2e',
+      tagBg: '#99f6e4',
+      tagFg: '#134e4a',
+      accentFg: '#0f766e'
+    },
+    violet: {
+      key: 'violet',
+      label: 'Violet / Purple',
+      cardBg: 'linear-gradient(135deg, #ede9fe 0%, #f5f3ff 60%, #ddd6fe 100%)',
+      previewBg: '#ede9fe',
+      border: '#7c3aed',
+      ribbonBg: '#4c1d95',
+      ribbonStripe: '#8b5cf6',
+      validBg: '#a78bfa',
+      validFg: '#2e1065',
+      tagBg: '#ddd6fe',
+      tagFg: '#4c1d95',
+      accentFg: '#6d28d9'
+    }
+  };
+
+  function getMealColorTheme(coupon) {
+    const zone = String(coupon?.seat_zone || '').toLowerCase();
+    for (const key of ['amber', 'crimson', 'teal', 'violet']) {
+      if (zone.includes(key)) return MEAL_COLOR_THEMES[key];
+    }
+    return isSnackCoupon(coupon) ? MEAL_COLOR_THEMES.teal : MEAL_COLOR_THEMES.amber;
+  }
+
   let selectedMealCouponKind = 'LUNCH_COUPON';
+  let selectedMealColorSlot = 1;
+
+  function renderMealColorSwatches() {
+    const isSnack = selectedMealCouponKind === 'SNACK_COUPON';
+    const c1 = document.getElementById('coupon-color-1');
+    const c2 = document.getElementById('coupon-color-2');
+    const c1Active = selectedMealColorSlot === 1;
+    if (c1) {
+      c1.textContent = isSnack ? '🟢 Colour 1: Teal / Mint' : '🟡 Colour 1: Gold / Amber';
+      c1.style.color = isSnack ? '#99f6e4' : '#fde68a';
+      c1.style.border = c1Active ? `2px solid ${isSnack ? '#14b8a6' : '#f59e0b'}` : '1px solid rgba(255,255,255,0.14)';
+      c1.style.background = c1Active ? (isSnack ? 'rgba(20,184,166,0.22)' : 'rgba(245,158,11,0.22)') : 'rgba(255,255,255,0.03)';
+    }
+    if (c2) {
+      c2.textContent = isSnack ? '🟣 Colour 2: Violet / Purple' : '🔴 Colour 2: Rose / Crimson';
+      c2.style.color = isSnack ? '#ddd6fe' : '#fda4af';
+      c2.style.border = !c1Active ? `2px solid ${isSnack ? '#8b5cf6' : '#fb7185'}` : '1px solid rgba(255,255,255,0.14)';
+      c2.style.background = !c1Active ? (isSnack ? 'rgba(139,92,246,0.24)' : 'rgba(225,29,72,0.22)') : 'rgba(255,255,255,0.03)';
+    }
+  }
+
+  function setMealCouponColor(slot) {
+    selectedMealColorSlot = Number(slot) === 2 ? 2 : 1;
+    renderMealColorSwatches();
+  }
 
   function setMealCouponKind(kind) {
     selectedMealCouponKind = kind === 'SNACK_COUPON' ? 'SNACK_COUPON' : 'LUNCH_COUPON';
@@ -2492,7 +2586,7 @@ window.AdminApp = (() => {
       snackBtn.style.background = isSnack ? 'rgba(20,184,166,0.22)' : 'rgba(20,184,166,0.08)';
     }
     if (badge) {
-      badge.textContent = isSnack ? 'SNACK COUNTER • TEAL/MINT • 10 PER A4' : 'DINING COUNTER • GOLD/AMBER • 10 PER A4';
+      badge.textContent = isSnack ? 'SNACK COUNTER • 2 COLOURS • 10 PER A4' : 'DINING COUNTER • 2 COLOURS • 10 PER A4';
       badge.style.color = isSnack ? '#5eead4' : '#fcd34d';
       badge.style.borderColor = isSnack ? 'rgba(45,212,191,0.45)' : 'rgba(245,158,11,0.45)';
       badge.style.background = isSnack ? 'rgba(20,184,166,0.16)' : 'rgba(245,158,11,0.14)';
@@ -2507,6 +2601,7 @@ window.AdminApp = (() => {
       genBtn.textContent = isSnack ? '☕ Generate Unique Snack Coupons' : '🍽 Generate Unique Lunch Coupons';
       genBtn.style.background = isSnack ? 'linear-gradient(135deg,#0d9488,#0f766e)' : '';
     }
+    renderMealColorSwatches();
   }
 
   async function submitLunchCouponGenerate() {
@@ -2514,6 +2609,7 @@ window.AdminApp = (() => {
     const defaultGrp = isSnack ? 'TEDx Tea & Snack Break' : 'TEDx Official Lunch';
     const defaultLbl = isSnack ? 'Official Snack Coupon' : 'Official Lunch Coupon';
     const defaultBtn = isSnack ? '☕ Generate Unique Snack Coupons' : '🍽 Generate Unique Lunch Coupons';
+    const colorKey = isSnack ? (selectedMealColorSlot === 2 ? 'violet' : 'teal') : (selectedMealColorSlot === 2 ? 'crimson' : 'amber');
     const groupName = document.getElementById('lunch-batch-group')?.value?.trim() || defaultGrp;
     const tierName = document.getElementById('lunch-meal-label')?.value?.trim() || defaultLbl;
     const startNumRaw = Number(document.getElementById('lunch-start-num')?.value || 1);
@@ -2527,6 +2623,7 @@ window.AdminApp = (() => {
       mode: selectedMealCouponKind,
       groupName,
       tierName,
+      seatZone: `Dining Counter • ${colorKey}`,
       unitPrice: 0,
       startNumber,
       count,
@@ -2551,20 +2648,16 @@ window.AdminApp = (() => {
     const cardsHtml = coupons
       .map((c) => {
         const snack = isSnackCoupon(c);
-        const bg = snack ? '#f0fdfa' : '#fffbeb';
-        const border = snack ? '#0d9488' : '#d97706';
-        const tagColor = snack ? '#0f766e' : '#b45309';
-        const idColor = snack ? '#0f766e' : '#b91c1c';
-        const subColor = snack ? '#115e59' : '#78350f';
+        const theme = getMealColorTheme(c);
         const tagLabel = snack ? '☕ SNACK COUPON' : '🍽 LUNCH COUPON';
         return `
-        <div style="position:relative;padding:10px;border-radius:12px;background:${bg};color:#0f172a;text-align:center;border:1.5px dashed ${border};">
+        <div style="position:relative;padding:10px;border-radius:12px;background:${theme.previewBg};color:#0f172a;text-align:center;border:1.5px dashed ${theme.border};">
           <button type="button" title="Delete coupon" onclick="window.AdminApp.deleteTicket('${escapeHtml(c.ticket_id)}')" style="position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:999px;border:1px solid #fecaca;background:#fee2e2;color:#b91c1c;font-weight:900;font-size:11px;cursor:pointer;line-height:1;">✕</button>
-          <div style="font-size:0.65rem;font-weight:900;color:${tagColor};letter-spacing:0.06em;">${tagLabel}</div>
+          <div style="font-size:0.65rem;font-weight:900;color:${theme.accentFg};letter-spacing:0.06em;">${tagLabel}</div>
           <div style="font-size:0.84rem;font-weight:900;margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.full_name)}</div>
           <img src="${escapeHtml(c.qr_png_url)}" alt="${escapeHtml(c.ticket_id)}" style="width:120px;height:120px;display:block;margin:0 auto;border-radius:8px;background:#fff;padding:4px;" />
-          <div style="font-family:var(--font-mono);font-size:0.72rem;font-weight:800;color:${idColor};margin-top:6px;">${escapeHtml(c.ticket_id)}</div>
-          <div style="font-size:0.66rem;color:${subColor};font-weight:700;">${escapeHtml(c.tier_name)}</div>
+          <div style="font-family:var(--font-mono);font-size:0.72rem;font-weight:800;color:${theme.accentFg};margin-top:6px;">${escapeHtml(c.ticket_id)}</div>
+          <div style="font-size:0.66rem;color:${theme.tagFg};font-weight:700;">${escapeHtml(c.tier_name)}</div>
         </div>
       `;
       })
@@ -2573,7 +2666,7 @@ window.AdminApp = (() => {
     outEl.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
         <div style="font-weight:800;color:${allSnack ? '#5eead4' : '#fcd34d'};font-size:0.9rem;">
-          ✓ Ready: ${coupons.length} Unique ${allSnack ? 'Snack' : 'Lunch'} Coupon(s) • Fits on ${pagesCount} A4 PDF page${pagesCount === 1 ? '' : 's'} (10 edge-to-edge)
+          ✓ Ready: ${coupons.length} Unique ${allSnack ? 'Snack' : 'Lunch'} Coupon(s) • Fits on ${pagesCount} A4 PDF page${pagesCount === 1 ? '' : 's'} (10 edge-to-edge, no header/footer)
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-primary btn-sm" onclick="window.AdminApp.printGeneratedLunchSheet()">🖨 Save / Print 10-per-A4 PDF</button>
@@ -2596,18 +2689,17 @@ window.AdminApp = (() => {
     const pages = [];
     for (let i = 0; i < coupons.length; i += 10) {
       const slice = coupons.slice(i, i + 10);
-      const pageNum = Math.floor(i / 10) + 1;
-      const totalPages = Math.ceil(coupons.length / 10);
       const cardsHtml = slice
         .map((c) => {
           const snack = isSnackCoupon(c);
+          const theme = getMealColorTheme(c);
           const qrPrefix = snack ? 'TEDXSNACK' : 'TEDXLUNCH';
           const qrText = c.qr_payload || `${qrPrefix}|${c.ticket_id}|${c.signature || ''}`;
           const qrUrl = c.qr_png_url
             ? `${origin}${c.qr_png_url}`
             : `${origin}/api/qr.png?text=${encodeURIComponent(qrText)}`;
           return `
-            <div class="coupon-stub ${snack ? 'is-snack' : ''}">
+            <div class="coupon-stub theme-${theme.key}">
               <div class="coupon-left">
                 <div class="coupon-ribbon">
                   <span class="c-brand"><span class="ted">TED</span><span class="x">x</span> CS ACADEMY</span>
@@ -2635,18 +2727,25 @@ window.AdminApp = (() => {
 
       pages.push(`
         <section class="a4-page">
-          <div class="page-head">
-            <div><strong>${escapeHtml(title)}</strong> • Unique Single-Use Meal Coupons</div>
-            <div>Page ${pageNum} of ${totalPages} (${slice.length} / 10 on A4)</div>
-          </div>
           <div class="coupon-grid">${cardsHtml}</div>
         </section>
       `);
     }
 
+    const themeCss = Object.values(MEAL_COLOR_THEMES)
+      .map(
+        (th) => `
+    .coupon-stub.theme-${th.key} { background: ${th.cardBg}; }
+    .coupon-stub.theme-${th.key} .coupon-ribbon { background: ${th.ribbonBg}; border-left-color: ${th.ribbonStripe}; }
+    .coupon-stub.theme-${th.key} .c-valid { background: ${th.validBg}; color: ${th.validFg}; }
+    .coupon-stub.theme-${th.key} .c-meal { color: ${th.tagFg}; background: ${th.tagBg}; border-color: ${th.border}; }
+    .coupon-stub.theme-${th.key} .c-id, .coupon-stub.theme-${th.key} .c-scan-lbl { color: ${th.accentFg}; }`
+      )
+      .join('\n');
+
     const w = window.open('', '_blank', 'width=980,height=860');
     if (!w) {
-      toast('Allow popups to open the A4 Lunch Coupon PDF sheet.');
+      toast('Allow popups to open the A4 Meal Coupon PDF sheet.');
       return;
     }
     w.document.write(`<!DOCTYPE html>
@@ -2655,9 +2754,9 @@ window.AdminApp = (() => {
   <meta charset="utf-8" />
   <title>${escapeHtml(title)}</title>
   <style>
-    @page { size: A4 portrait; margin: 6mm; }
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body {
+    html, body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       margin: 0;
       padding: 14px;
@@ -2665,7 +2764,7 @@ window.AdminApp = (() => {
       color: #0f172a;
     }
     .toolbar {
-      max-width: 198mm;
+      max-width: 210mm;
       margin: 0 auto 12px;
       padding: 10px 14px;
       background: #0f172a;
@@ -2679,10 +2778,10 @@ window.AdminApp = (() => {
     }
     .toolbar small { display: block; color: #cbd5e1; font-size: 11px; margin-top: 2px; }
     .a4-page {
-      width: 198mm;
-      min-height: 285mm;
+      width: 210mm;
+      min-height: 297mm;
       margin: 0 auto 14px;
-      padding: 3mm;
+      padding: 6mm;
       background: #ffffff;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
       page-break-after: always;
@@ -2692,34 +2791,23 @@ window.AdminApp = (() => {
       page-break-after: auto;
       break-after: auto;
     }
-    .page-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 10px;
-      color: #475569;
-      padding-bottom: 1.5mm;
-      margin-bottom: 2mm;
-      border-bottom: 1.5px solid #eb0028;
-    }
     .coupon-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-auto-rows: 54mm;
+      grid-auto-rows: 56.5mm;
       gap: 0;
-      border-top: 1px dashed #94a3b8;
-      border-left: 1px dashed #94a3b8;
+      border-top: 1px dashed #64748b;
+      border-left: 1px dashed #64748b;
     }
     .coupon-stub {
       position: relative;
       display: flex;
       align-items: stretch;
-      background: linear-gradient(135deg, #fffbeb 0%, #ffffff 55%, #fef2f2 100%);
-      border-right: 1px dashed #94a3b8;
-      border-bottom: 1px dashed #94a3b8;
+      border-right: 1px dashed #64748b;
+      border-bottom: 1px dashed #64748b;
       border-radius: 0;
       overflow: hidden;
-      height: 54mm;
+      height: 56.5mm;
       page-break-inside: avoid;
       break-inside: avoid;
     }
@@ -2740,7 +2828,7 @@ window.AdminApp = (() => {
       color: #ffffff;
       padding: 1.5mm 2.5mm;
       border-radius: 5px;
-      border-left: 3px solid #eb0028;
+      border-left: 4px solid #eb0028;
     }
     .c-brand { font-size: 8.5px; font-weight: 900; letter-spacing: 0.05em; }
     .c-brand .ted { color: #ffffff; }
@@ -2748,14 +2836,12 @@ window.AdminApp = (() => {
     .c-valid {
       font-size: 7.5px;
       font-weight: 900;
-      background: #f59e0b;
-      color: #111827;
       padding: 1px 5px;
       border-radius: 999px;
       letter-spacing: 0.04em;
     }
     .c-title {
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 900;
       color: #0f172a;
       letter-spacing: -0.02em;
@@ -2769,8 +2855,6 @@ window.AdminApp = (() => {
       align-self: flex-start;
       font-size: 9px;
       font-weight: 800;
-      color: #92400e;
-      background: #fef3c7;
       border: 1px solid #f59e0b;
       padding: 1.5px 6px;
       border-radius: 999px;
@@ -2781,7 +2865,7 @@ window.AdminApp = (() => {
     }
     .c-batch {
       font-size: 8.5px;
-      color: #475569;
+      color: #334155;
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
@@ -2793,28 +2877,27 @@ window.AdminApp = (() => {
       align-items: center;
       gap: 4px;
       padding-top: 1.5mm;
-      border-top: 1px dotted #cbd5e1;
+      border-top: 1px dotted #94a3b8;
     }
     .c-id {
       font-family: ui-monospace, SFMono-Regular, monospace;
-      font-size: 7.8px;
+      font-size: 8px;
       font-weight: 900;
-      color: #dc2626;
       white-space: nowrap;
     }
     .c-note {
-      font-size: 7.2px;
+      font-size: 7.4px;
       font-weight: 700;
-      color: #64748b;
+      color: #475569;
       white-space: nowrap;
     }
     .coupon-perf {
       width: 0;
-      border-left: 1.5px dashed #cbd5e1;
+      border-left: 1.5px dashed #94a3b8;
       margin: 2.5mm 0;
     }
     .coupon-right {
-      width: 34mm;
+      width: 35mm;
       flex-shrink: 0;
       padding: 2.5mm;
       display: flex;
@@ -2824,8 +2907,8 @@ window.AdminApp = (() => {
       background: rgba(255, 255, 255, 0.72);
     }
     .c-qr-frame {
-      width: 28mm;
-      height: 28mm;
+      width: 29mm;
+      height: 29mm;
       padding: 1.2mm;
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -2838,44 +2921,24 @@ window.AdminApp = (() => {
     }
     .c-scan-lbl {
       margin-top: 1.5mm;
-      font-size: 7px;
+      font-size: 7.2px;
       font-weight: 900;
-      color: #b45309;
       letter-spacing: 0.05em;
       text-align: center;
     }
-    .coupon-stub.is-snack {
-      background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 55%, #ecfeff 100%);
-    }
-    .coupon-stub.is-snack .coupon-ribbon {
-      background: #0f172a;
-      border-left-color: #14b8a6;
-    }
-    .coupon-stub.is-snack .c-valid {
-      background: #14b8a6;
-      color: #042f2e;
-    }
-    .coupon-stub.is-snack .c-meal {
-      color: #0f766e;
-      background: #ccfbf1;
-      border-color: #14b8a6;
-    }
-    .coupon-stub.is-snack .c-id,
-    .coupon-stub.is-snack .c-scan-lbl {
-      color: #0f766e;
-    }
+${themeCss}
     @media print {
-      body { padding: 0; background: #ffffff; }
+      html, body { margin: 0; padding: 0; background: #ffffff; }
       .no-print { display: none !important; }
-      .a4-page { margin: 0; padding: 0; width: 100%; min-height: auto; box-shadow: none; border-radius: 0; }
+      .a4-page { margin: 0; padding: 6mm; width: 210mm; min-height: 0; height: 297mm; box-shadow: none; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar no-print">
     <div>
-      <strong>${escapeHtml(title)}</strong> — ${coupons.length} unique coupons (${Math.ceil(coupons.length / 10)} A4 page${Math.ceil(coupons.length / 10) === 1 ? '' : 's'}, 10 edge-to-edge)
-      <small>Coupons sit flush on shared dashed cut lines for 1-cut trimming (Paper Size: A4, Background graphics: On)</small>
+      <strong>${escapeHtml(title)}</strong> — ${coupons.length} unique coupons (${Math.ceil(coupons.length / 10)} A4 page${Math.ceil(coupons.length / 10) === 1 ? '' : 's'}, no header/footer, 10 edge-to-edge)
+      <small>No page header or footer printed • Cut straight along dashed lines (Paper Size: A4, Background graphics: On)</small>
     </div>
     <button onclick="window.print()" style="padding:8px 16px;background:#eb0028;color:#fff;border:0;border-radius:8px;font-weight:800;cursor:pointer;">🖨 Save A4 PDF / Print</button>
   </div>
@@ -4192,6 +4255,7 @@ window.AdminApp = (() => {
     submitBulkHostelGenerate,
     submitInlineHostelGenerate,
     setMealCouponKind,
+    setMealCouponColor,
     submitLunchCouponGenerate,
     printGeneratedHostelSheet,
     printGeneratedLunchSheet,

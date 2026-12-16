@@ -193,12 +193,20 @@
             <p style="margin:0 0 12px;font-size:0.85rem;color:var(--text-secondary);line-height:1.5;">
               Pick <strong>🍽 Lunch</strong> (Amber/Gold • <code style="font-family:var(--font-mono);">TEDXLUNCH</code>) or <strong>☕ Snack</strong> (Teal/Mint • <code style="font-family:var(--font-mono);">TEDXSNACK</code>), print <strong>10 flush per A4 PDF page</strong> in distinct colours, and scan live to redeem once.
             </p>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
               <button type="button" id="coupon-kind-lunch" class="btn btn-sm" style="justify-content:center;padding:10px 12px;font-weight:800;border:2px solid #f59e0b;background:rgba(245,158,11,0.18);color:#fde68a;" onclick="window.AdminApp.setMealCouponKind('LUNCH_COUPON')">
-                🍽 Lunch Coupon (Gold/Amber)
+                🍽 Lunch Coupon
               </button>
               <button type="button" id="coupon-kind-snack" class="btn btn-sm" style="justify-content:center;padding:10px 12px;font-weight:800;border:1px solid rgba(45,212,191,0.35);background:rgba(20,184,166,0.08);color:#99f6e4;" onclick="window.AdminApp.setMealCouponKind('SNACK_COUPON')">
-                ☕ Snack Coupon (Teal/Mint)
+                ☕ Snack Coupon
+              </button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
+              <button type="button" id="coupon-color-1" class="btn btn-sm" style="justify-content:center;padding:8px 10px;font-weight:800;border:2px solid #f59e0b;background:rgba(245,158,11,0.16);color:#fde68a;" onclick="window.AdminApp.setMealCouponColor(1)">
+                🟡 Colour 1: Gold / Amber
+              </button>
+              <button type="button" id="coupon-color-2" class="btn btn-sm" style="justify-content:center;padding:8px 10px;font-weight:800;border:1px solid rgba(251,113,133,0.4);background:rgba(225,29,72,0.08);color:#fda4af;" onclick="window.AdminApp.setMealCouponColor(2)">
+                🔴 Colour 2: Rose / Crimson
               </button>
             </div>
             <div class="form-grid" style="margin-bottom:14px;">
