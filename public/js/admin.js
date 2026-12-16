@@ -1098,6 +1098,9 @@ window.AdminApp = (() => {
     const iBookedBy = findCol([/booked.?by/]);
     const iRefund = findCol([/refund.?reason/, /^refund$/]);
 
+    const CONFIRMED_STATUS_RE = /^(going|checked[\s_-]?in|confirmed|paid|success(?:ful)?|completed|approved|attending|accepted|valid|active|issued)$/i;
+    const fileUsesStatus = iStatus >= 0 && dataRows.some((cols) => String(cols[iStatus] || '').trim() !== '');
+
     const seenStableKeys = new Map();
     const seenLegacyKeys = new Map();
 
@@ -1139,10 +1142,9 @@ window.AdminApp = (() => {
           orderId = stableOcc > 1 ? `${stableBase}-${stableOcc}` : stableBase;
         }
 
-        const isCancelled = Boolean(
-          refundReason ||
-            (status && /(cancel|refund|declin|reject|void|fail|not.?going|removed|unpaid|expired|pending|waitlist)/i.test(status))
-        );
+        const hasNonConfirmedStatus =
+          iStatus >= 0 && (status ? !CONFIRMED_STATUS_RE.test(status) : fileUsesStatus);
+        const isCancelled = Boolean(refundReason || hasNonConfirmedStatus);
 
         return {
           order_id: orderId,
@@ -1150,7 +1152,7 @@ window.AdminApp = (() => {
           name,
           email,
           phone,
-          status: status || 'Going',
+          status: status || (fileUsesStatus ? 'Not Going' : 'Going'),
           isCancelled,
           quantity: Math.max(1, Math.min(5, Math.round(qtyRaw))),
           amount: Math.round(amtRaw * 100) / 100,
@@ -1416,48 +1418,56 @@ window.AdminApp = (() => {
       let activeRevenue = 0;
       let activeHeadcount = 0;
 
-      const rowsHtml = orders
-        .map((o) => {
-          let statusPill = '';
-          if (o.isCancelled) {
-            cancelledCount++;
-            statusPill = `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`;
+      const newRows = [];
+      const skippedRows = [];
+      const syncedRows = [];
+
+      for (const o of orders) {
+        let statusPill = '';
+        let bucket = syncedRows;
+        if (o.isCancelled) {
+          cancelledCount++;
+          statusPill = `<span class="status-pill status-REJECTED">Skipped (${escapeHtml(o.status)})</span>`;
+          bucket = skippedRows;
+        } else {
+          activeHeadcount += Number(o.quantity || 1);
+          activeRevenue += Number(o.amount || 0);
+          const matchedDb = findMatchingSceeneDbBooking(o, dbSceeneVerified, consumedDbIds);
+          if (matchedDb) {
+            consumedDbIds.add(matchedDb.id);
+            dupCount++;
+            statusPill = '<span class="status-pill sceene-pill-muted">Already Synced</span>';
+            bucket = syncedRows;
           } else {
-            activeHeadcount += Number(o.quantity || 1);
-            activeRevenue += Number(o.amount || 0);
-            const matchedDb = findMatchingSceeneDbBooking(o, dbSceeneVerified, consumedDbIds);
-            if (matchedDb) {
-              consumedDbIds.add(matchedDb.id);
-              dupCount++;
-              statusPill = '<span class="status-pill sceene-pill-muted">Already Synced</span>';
-            } else {
-              newOrders.push(o);
-              readyCount++;
-              statusPill = '<span class="status-pill status-VERIFIED">New • Ready</span>';
-            }
+            newOrders.push(o);
+            readyCount++;
+            statusPill = '<span class="status-pill status-VERIFIED">New • Ready</span>';
+            bucket = newRows;
           }
-          const metaExtra = [
-            o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
-            o.booked_by ? `By: ${escapeHtml(o.booked_by)}` : ''
-          ]
-            .filter(Boolean)
-            .join(' • ');
-          return `
-            <tr>
-              <td>
-                <strong>${escapeHtml(o.name)}</strong>
-                <div class="sceene-row-sub">${escapeHtml(o.email || o.phone)}</div>
-              </td>
-              <td>
-                <span>${o.quantity}× ${escapeHtml(o.tier_name)}</span>
-                ${metaExtra ? `<div class="sceene-row-tag">${metaExtra}</div>` : ''}
-              </td>
-              <td style="font-family:var(--font-mono);white-space:nowrap;">${formatINR(o.amount)}</td>
-              <td>${statusPill}</td>
-            </tr>
-          `;
-        })
-        .join('');
+        }
+        const metaExtra = [
+          o.coupon ? `Coupon: ${escapeHtml(o.coupon)}` : '',
+          o.booked_by ? `By: ${escapeHtml(o.booked_by)}` : ''
+        ]
+          .filter(Boolean)
+          .join(' • ');
+        bucket.push(`
+          <tr>
+            <td>
+              <strong>${escapeHtml(o.name)}</strong>
+              <div class="sceene-row-sub">${escapeHtml(o.email || o.phone)}</div>
+            </td>
+            <td>
+              <span>${o.quantity}× ${escapeHtml(o.tier_name)}</span>
+              ${metaExtra ? `<div class="sceene-row-tag">${metaExtra}</div>` : ''}
+            </td>
+            <td style="font-family:var(--font-mono);white-space:nowrap;">${formatINR(o.amount)}</td>
+            <td>${statusPill}</td>
+          </tr>
+        `);
+      }
+
+      const rowsHtml = newRows.concat(skippedRows, syncedRows).join('');
 
       const staleExtras = dbSceeneVerified.filter((b) => !consumedDbIds.has(b.id));
       parsedSceeneOrders = newOrders;
@@ -1488,7 +1498,7 @@ window.AdminApp = (() => {
       outEl.innerHTML = `
         <div class="sceene-preview-stats">
           <div class="sceene-stat-chip">
-            <span>CSV Active</span>
+            <span>CSV Going</span>
             <strong>${activeHeadcount} (${formatINR(activeRevenue)})</strong>
           </div>
           <div class="sceene-stat-chip sceene-stat-chip--green">
@@ -1500,11 +1510,14 @@ window.AdminApp = (() => {
             <strong>${dupCount}</strong>
           </div>
           ${
+            cancelledCount > 0
+              ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Skipped (Non-Going)</span><strong>${cancelledCount}</strong></div>`
+              : ''
+          }
+          ${
             staleExtras.length > 0
               ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Extra in DB</span><strong>${staleExtras.length}</strong></div>`
-              : cancelledCount > 0
-                ? `<div class="sceene-stat-chip sceene-stat-chip--amber"><span>Skipped</span><strong>${cancelledCount}</strong></div>`
-                : ''
+              : ''
           }
         </div>
 
