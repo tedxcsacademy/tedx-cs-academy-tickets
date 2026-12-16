@@ -646,7 +646,7 @@ window.AdminApp = (() => {
     switchTab('database');
   }
 
-  /** Recompute each signed-in account's true booking/ticket counts excluding admin-fallback Sceene/Hostel rows. */
+  /** Recompute each signed-in account's true booking/ticket counts excluding admin-fallback Hostel/Meal batches. */
   function getGoogleUsersWithTrueCounts() {
     const rawList = Array.isArray(googleUsersList) ? googleUsersList : [];
     const allBookings = dashboardData?.bookings || [];
@@ -654,14 +654,22 @@ window.AdminApp = (() => {
     return rawList.map((u) => {
       const uEmail = String(u.email || '').trim().toLowerCase();
       const ownedBookings = allBookings.filter((b) => {
+        const src = getBookingSource(b);
+        if (src === 'LUNCH_COUPON') return false;
+        if (src === 'HOSTEL_BULK') return false;
         const bEmail = String(b.primary_email || '').trim().toLowerCase();
         if (uEmail && bEmail && bEmail === uEmail) return true;
-        return b.user_id === u.user_id && getBookingSource(b) === 'UPI_MANUAL';
+        return b.user_id === u.user_id && src === 'UPI_MANUAL';
       });
       const ownedTickets = allTickets.filter((t) => {
+        const src = getTicketSource(t);
+        if (src === 'LUNCH_COUPON') return false;
         const tEmail = String(t.email || '').trim().toLowerCase();
+        if (src === 'HOSTEL_BULK') {
+          return Boolean(uEmail && uEmail !== 'tedxcsacademy@gmail.com' && tEmail && tEmail === uEmail);
+        }
         if (uEmail && tEmail && tEmail === uEmail) return true;
-        return t.user_id === u.user_id && getTicketSource(t) === 'UPI_MANUAL';
+        return t.user_id === u.user_id && src === 'UPI_MANUAL';
       });
       return {
         ...u,
