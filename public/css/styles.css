@@ -399,18 +399,25 @@ body.intro-ready .hero-stagger.d2 {
 .navbar-inner {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 14px 24px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+}
+
+.nav-user-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .nav-link {
@@ -1994,25 +2001,103 @@ table.data-table tr:hover td {
 @media (max-width: 768px) {
   .navbar-inner {
     padding: 10px 14px;
-    gap: 8px;
+    gap: 8px 10px;
+    flex-wrap: wrap;
+  }
+  #nav-brand {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+  }
+  .nav-user-slot {
+    order: 2;
+    flex-shrink: 0;
+  }
+  .nav-user-chip {
+    padding: 4px 8px 4px 5px;
+    gap: 6px;
+    max-width: 205px;
+  }
+  .nav-user-email {
+    max-width: 78px;
+    font-size: 0.72rem;
+  }
+  .btn-google-nav {
+    padding: 6px 12px;
+    font-size: 0.78rem;
   }
   .nav-links {
+    order: 3;
     width: 100%;
     justify-content: flex-start;
-    gap: 5px;
+    gap: 6px;
     flex-wrap: nowrap;
     overflow-x: auto;
+    padding: 8px 18px 2px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    mask-image: linear-gradient(to right, #000 91%, transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 91%, transparent);
   }
   .nav-links::-webkit-scrollbar {
     display: none;
   }
   .nav-link {
-    padding: 5px 10px;
+    padding: 6px 11px;
     font-size: 0.78rem;
     white-space: nowrap;
     flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .hero-grid {
+    gap: 24px;
+  }
+  .hero-stagger {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .hero-meta-row {
+    justify-content: center;
+    width: 100%;
+  }
+  .hero-actions {
+    width: 100%;
+    justify-content: center;
+  }
+  #hero-registered-state {
+    width: 100%;
+    align-items: center !important;
+    text-align: center;
+  }
+  .hero-card {
+    margin: 0 auto;
+    width: 100%;
+  }
+  .section-header {
+    justify-content: center;
+    text-align: center;
+  }
+  .section-desc {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .site-footer .container {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+  }
+  .site-footer .container > div:last-child {
+    justify-content: center;
+    gap: 12px 16px;
+  }
+  #footer-brand {
+    display: inline-flex;
+    justify-content: center;
   }
   .stepper-bar {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2089,13 +2174,21 @@ table.data-table tr:hover td {
     margin-bottom: 22px;
   }
   .hero-meta-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: 22px;
+    margin-bottom: 20px;
+    width: 100%;
   }
   .meta-pill {
     width: 100%;
-    padding: 9px 12px;
-    font-size: 0.82rem;
+    justify-content: center;
+    padding: 9px 10px;
+    font-size: 0.78rem;
+    text-align: center;
+  }
+  .meta-pill-link {
+    grid-column: 1 / -1;
   }
   .hero-actions {
     flex-direction: column;
@@ -2103,18 +2196,33 @@ table.data-table tr:hover td {
   }
   .hero-actions .btn {
     width: 100%;
+    justify-content: center;
   }
   .hero-card {
-    padding: 20px 16px;
+    padding: 18px 14px;
   }
   .countdown-grid {
     gap: 7px;
+    margin: 14px 0 16px;
   }
   .countdown-cell {
     padding: 10px 4px;
+    aspect-ratio: 1 / 0.86;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
   }
   .countdown-val {
     font-size: 1.25rem;
+  }
+  .hero-price-row {
+    font-size: 0.8rem;
+    padding: 6px 8px;
+  }
+  .tier-footer {
+    flex-wrap: wrap;
+    gap: 10px;
   }
   .tiers-grid {
     grid-template-columns: 1fr;
@@ -2656,11 +2764,22 @@ table.data-table tr:hover td {
   .venue-card {
     grid-template-columns: 1fr;
     padding: 20px 16px;
-    gap: 20px;
+    gap: 18px;
   }
-  .venue-map-wrap,
+  .venue-info {
+    text-align: center;
+    align-items: center;
+  }
+  .venue-meta-list {
+    width: 100%;
+    text-align: left;
+  }
+  .venue-map-wrap {
+    aspect-ratio: 16 / 10;
+    min-height: 220px;
+  }
   .venue-map-frame {
-    min-height: 260px;
+    min-height: 220px;
   }
 }
 
@@ -3118,7 +3237,7 @@ table.data-table tr:hover td {
 .speaker-photo-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 4.4;
+  aspect-ratio: 431 / 476;
   background: #060608;
   overflow: hidden;
 }
@@ -3207,8 +3326,27 @@ table.data-table tr:hover td {
 
 @media (max-width: 600px) {
   .speakers-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .speaker-card {
+    border-radius: 16px;
+  }
+  .speaker-body {
+    padding: 6px 11px 13px;
+  }
+  .speaker-role {
+    font-size: 0.6rem;
+    padding: 3px 7px;
+    margin-bottom: 7px;
+  }
+  .speaker-name {
+    font-size: 0.94rem;
+    margin-bottom: 5px;
+  }
+  .speaker-bio {
+    font-size: 0.74rem;
+    line-height: 1.42;
   }
 }
 
@@ -3286,8 +3424,14 @@ table.data-table tr:hover td {
 
 @media (max-width: 640px) {
   .instagram-follow-banner {
-    padding: 18px;
+    padding: 20px 16px;
     gap: 14px;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .instagram-follow-copy {
+    min-width: 0;
   }
   .btn-instagram {
     width: 100%;
@@ -3545,6 +3689,29 @@ table.data-table tr:hover td {
 }
 
 @media (max-width: 640px) {
+  .team-lead-grid,
+  .team-committee-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .team-card {
+    padding: 16px 12px;
+    text-align: center;
+    align-items: center;
+  }
+  .team-role-pill {
+    align-self: center;
+  }
+  .team-name {
+    font-size: 0.94rem;
+  }
+  .team-group-label {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 350px) {
+  .speakers-grid,
   .team-lead-grid,
   .team-committee-grid {
     grid-template-columns: 1fr;

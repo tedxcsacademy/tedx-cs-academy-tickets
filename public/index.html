@@ -214,7 +214,7 @@
   <header class="navbar">
     <div class="navbar-inner">
       <a href="/" id="nav-brand"></a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary Navigation">
         <a href="#speakers" class="nav-link">Speakers</a>
         <a href="#schedule" class="nav-link">Schedule</a>
         <a href="#passes" class="nav-link">Passes</a>
@@ -230,10 +230,10 @@
           </svg>
           <span>Instagram</span>
         </a>
-        <div id="nav-user-slot" class="nav-user-slot">
-          <button type="button" class="btn-google-nav" onclick="window.TEDxSupabase && window.TEDxSupabase.signInWithGoogle()">Login</button>
-        </div>
       </nav>
+      <div id="nav-user-slot" class="nav-user-slot">
+        <button type="button" class="btn-google-nav" onclick="window.TEDxSupabase && window.TEDxSupabase.signInWithGoogle()">Login</button>
+      </div>
     </div>
   </header>
 
