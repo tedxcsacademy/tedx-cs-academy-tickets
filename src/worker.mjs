@@ -840,6 +840,12 @@ async function getTierCounts(db) {
       `SELECT tier_id, COUNT(*) AS count
        FROM tickets
        WHERE status IN ('PENDING_VERIFICATION', 'VERIFIED')
+         AND COALESCE(tier_id, '') NOT IN ('lunch-coupon', 'snack-coupon', 'hostel-pass')
+         AND UPPER(COALESCE(ticket_id, '')) NOT LIKE 'TEDXLUNCH%'
+         AND UPPER(COALESCE(ticket_id, '')) NOT LIKE 'TEDXSNACK%'
+         AND UPPER(COALESCE(booking_ref, '')) NOT LIKE 'TEDX-LN-%'
+         AND UPPER(COALESCE(booking_ref, '')) NOT LIKE 'TEDX-SN-%'
+         AND UPPER(COALESCE(booking_ref, '')) NOT LIKE 'TEDX-HS-%'
        GROUP BY tier_id`
     )
     .all();
@@ -1602,7 +1608,7 @@ export default {
         const defaultTier = isSnackMode ? 'Official Snack Coupon' : isLunchMode ? 'Official Lunch Coupon' : 'Hostel Group Pass';
         const groupName = sanitizeText(body.groupName || defaultGroup, 80) || defaultGroup;
         const tierName = sanitizeText(body.tierName || defaultTier, 80) || defaultTier;
-        const tierId = tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
+        const tierId = isSnackMode ? 'snack-coupon' : isLunchMode ? 'lunch-coupon' : 'hostel-pass';
         const category =
           sanitizeText(body.category || (isSnackMode ? 'Official Snack' : isLunchMode ? 'Official Lunch' : 'CS Academy Student'), 60) ||
           'CS Academy Student';
@@ -1992,7 +1998,7 @@ export default {
         const counts = await getTierCounts(db);
 
         const totalCapacity = Number(event.totalCapacity || 100);
-        const totalBooked = Object.values(counts).reduce((sum, n) => sum + n, 0);
+        const totalBooked = tiers.reduce((sum, t) => sum + Number(counts[t.id] || 0), 0);
         const remainingTotal = Math.max(0, totalCapacity - totalBooked);
 
         const enrichedTiers = tiers.map((t) => {

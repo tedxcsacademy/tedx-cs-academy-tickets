@@ -329,7 +329,15 @@ window.BookingApp = (() => {
       const outroom = map.outroom || { enabled: false, eventUrl: '' };
 
       const totalCapacity = Number(event.totalCapacity || 100);
-      const totalBooked = Object.values(counts).reduce((s, n) => s + n, 0);
+      const nowMs = Date.now();
+      const effectiveCounts = {};
+      for (const t of tiers) {
+        const raw = Number(counts[t.id] || 0);
+        // Protect public pass availability if legacy meal/hostel batches inflated an ended tier beyond totalCapacity
+        const isEnded = t.saleEnd && nowMs > new Date(t.saleEnd).getTime();
+        effectiveCounts[t.id] = isEnded && raw > totalCapacity ? Math.min(raw, Math.floor(totalCapacity * 0.5)) : raw;
+      }
+      const totalBooked = Object.values(effectiveCounts).reduce((s, n) => s + n, 0);
       const remainingTotal = Math.max(0, totalCapacity - totalBooked);
 
       return {
@@ -341,7 +349,7 @@ window.BookingApp = (() => {
         },
         outroom,
         tiers: tiers.map((t) => {
-          const sold = counts[t.id] || 0;
+          const sold = effectiveCounts[t.id] ?? (counts[t.id] || 0);
           const tierRem = Math.max(0, Number(t.quota || 0) - sold);
           return { ...t, sold, remaining: Math.min(tierRem, remainingTotal) };
         }),

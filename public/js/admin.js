@@ -212,6 +212,45 @@ window.AdminApp = (() => {
         }
       };
 
+      // Self-heal legacy Lunch/Snack/Hostel rows whose tier_id was saved under early-bird/standard
+      const legacyCouponTickets = tickets.filter((t) => {
+        const src = getTicketSource(t);
+        return (src === 'LUNCH_COUPON' || src === 'HOSTEL_BULK') && (t.tier_id === 'early-bird' || t.tier_id === 'standard');
+      });
+      if (legacyCouponTickets.length > 0) {
+        try {
+          const updatesByTier = {
+            'lunch-coupon': [],
+            'snack-coupon': [],
+            'hostel-pass': []
+          };
+          const bookingUpdatesByTier = {
+            'lunch-coupon': new Set(),
+            'snack-coupon': new Set(),
+            'hostel-pass': new Set()
+          };
+          for (const t of legacyCouponTickets) {
+            const targetTier = getTicketSource(t) === 'LUNCH_COUPON' ? (isSnackCoupon(t) ? 'snack-coupon' : 'lunch-coupon') : 'hostel-pass';
+            t.tier_id = targetTier;
+            updatesByTier[targetTier].push(t.id);
+            if (t.booking_id) bookingUpdatesByTier[targetTier].add(t.booking_id);
+          }
+          for (const [targetTier, ids] of Object.entries(updatesByTier)) {
+            for (let i = 0; i < ids.length; i += 100) {
+              await SB.client.from('tickets').update({ tier_id: targetTier }).in('id', ids.slice(i, i + 100));
+            }
+          }
+          for (const [targetTier, bSet] of Object.entries(bookingUpdatesByTier)) {
+            const bIds = Array.from(bSet);
+            for (let i = 0; i < bIds.length; i += 100) {
+              await SB.client.from('bookings').update({ tier_id: targetTier }).in('id', bIds.slice(i, i + 100));
+            }
+          }
+        } catch {
+          // non-fatal background cleanup
+        }
+      }
+
       document.getElementById('nav-brand').innerHTML = renderLockup(event);
       renderAll();
     } catch (err) {
@@ -2071,7 +2110,7 @@ window.AdminApp = (() => {
         // Direct Supabase Admin RLS fallback: insert as PENDING_VERIFICATION (passes bookings_insert_owner & tickets_insert_owner RLS),
         // then promote to VERIFIED via admin-only UPDATE policies in batched calls.
         const now = new Date().toISOString();
-        const tierId = tierName.toLowerCase().includes('standard') ? 'standard' : 'early-bird';
+        const tierId = isSnack ? 'snack-coupon' : isLunch ? 'lunch-coupon' : 'hostel-pass';
         const list = [];
         for (let i = 0; i < count; i++) {
           const item = parsedNames[i] || {};
