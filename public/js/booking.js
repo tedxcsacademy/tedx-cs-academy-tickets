@@ -1196,7 +1196,7 @@ window.BookingApp = (() => {
         rem <= 0
           ? '<span style="color:#fca5a5;">All Passes Sold Out</span><span style="color:var(--text-muted);font-weight:600;">100% Capacity Reached</span>'
           : rem <= 25
-            ? '<span style="color:#fbbf24;">Final seats remaining</span><span style="color:var(--text-muted);font-weight:600;">Filling Fast</span>'
+            ? '<span style="display:inline-flex;align-items:center;gap:6px;color:#fbbf24;"><span class="live-pulse-dot" aria-hidden="true"></span> Final seats remaining</span><span style="color:var(--text-muted);font-weight:600;">Filling Fast</span>'
             : '<span style="color:var(--green);">Registration open</span><span style="color:var(--text-muted);font-weight:600;">Limited Capacity</span>';
     }
 

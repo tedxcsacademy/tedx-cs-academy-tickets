@@ -627,17 +627,79 @@ body.intro-ready .hero-stagger.d2 {
 
 .capacity-bar-wrap {
   background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 999px;
-  height: 7px;
+  height: 8px;
   overflow: hidden;
   margin: 8px 0 8px;
+  position: relative;
 }
 
 .capacity-bar-fill {
+  position: relative;
   height: 100%;
-  background: linear-gradient(90deg, var(--ted-red), #ff5c77 65%, #fbbf24);
+  background: linear-gradient(90deg, var(--ted-red) 0%, #ff4d6d 35%, #fbbf24 70%, #ff5c77 100%);
+  background-size: 220% 100%;
   border-radius: 999px;
-  transition: width 0.5s ease;
+  box-shadow: 0 0 14px rgba(235, 0, 40, 0.45), 0 0 8px rgba(251, 191, 36, 0.28);
+  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tedx-bar-flow 4.5s ease-in-out infinite;
+  overflow: hidden;
+}
+
+.capacity-bar-fill::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  border-radius: 999px;
+  background: radial-gradient(circle at center, #fffbeb 0%, #fbbf24 65%, transparent 100%);
+  box-shadow: 0 0 10px 2px rgba(251, 191, 36, 0.75);
+  animation: tedx-tip-pulse 1.6s ease-in-out infinite;
+}
+
+.capacity-bar-fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -45%;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg);
+  animation: tedx-bar-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.capacity-bar-fill.is-sold-out::before,
+.capacity-bar-fill.is-sold-out::after {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes tedx-bar-flow {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes tedx-bar-shimmer {
+  0% { left: -45%; }
+  65%, 100% { left: 120%; }
+}
+
+@keyframes tedx-tip-pulse {
+  0%, 100% { opacity: 0.55; transform: scaleX(0.9); }
+  50% { opacity: 1; transform: scaleX(1.25); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capacity-bar-fill,
+  .capacity-bar-fill::before,
+  .capacity-bar-fill::after,
+  .live-pulse-dot {
+    animation: none !important;
+  }
 }
 
 .live-pulse-dot {
