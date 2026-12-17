@@ -2761,6 +2761,50 @@ table.data-table tr:hover td {
   line-height: 1.5;
 }
 
+.guidelines-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btn-dont-show {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.btn-dont-show:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .guidelines-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .guidelines-modal-footer .btn-primary,
+  .guidelines-modal-footer .btn-dont-show {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .btn-google-auth {
   display: inline-flex;
   align-items: center;

@@ -2950,7 +2950,7 @@ window.BookingApp = (() => {
     };
 
     const maybeShowGuidelinesPopup = (delayMs) => {
-      if (!isGuidelinesHiddenForever() && !pendingSceeneRedirect) {
+      if (!isGuidelinesHiddenForever()) {
         setTimeout(() => {
           openGuidelinesModal();
         }, delayMs);
