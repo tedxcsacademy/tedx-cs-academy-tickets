@@ -614,7 +614,7 @@ window.AdminApp = (() => {
     const sceeneBks = verifiedBks.filter((b) => getBookingSource(b) === 'SCEENE');
     const sceeneRevenue = sceeneBks.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
     const otherRevenue = Math.max(0, a.verifiedRevenue - sceeneRevenue);
-    const sceeneQuota = 100;
+    const sceeneQuota = Number(dashboardData?.config?.event?.totalCapacity || 100);
 
     const pillEl = document.getElementById('pending-count-pill');
     if (pillEl) {
