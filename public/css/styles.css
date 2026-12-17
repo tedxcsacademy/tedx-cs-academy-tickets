@@ -626,10 +626,10 @@ body.intro-ready .hero-stagger.d2 {
 }
 
 .capacity-bar-wrap {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 999px;
-  height: 8px;
+  height: 10px;
   overflow: hidden;
   margin: 8px 0 8px;
   position: relative;
@@ -641,23 +641,25 @@ body.intro-ready .hero-stagger.d2 {
   background: linear-gradient(90deg, var(--ted-red) 0%, #ff4d6d 35%, #fbbf24 70%, #ff5c77 100%);
   background-size: 220% 100%;
   border-radius: 999px;
-  box-shadow: 0 0 14px rgba(235, 0, 40, 0.45), 0 0 8px rgba(251, 191, 36, 0.28);
+  box-shadow: 0 0 16px rgba(235, 0, 40, 0.55), 0 0 10px rgba(251, 191, 36, 0.35);
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-  animation: tedx-bar-flow 4.5s ease-in-out infinite;
+  animation: tedx-bar-flow 3.5s ease-in-out infinite;
   overflow: hidden;
 }
 
 .capacity-bar-fill::before {
   content: "";
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 10px;
-  border-radius: 999px;
-  background: radial-gradient(circle at center, #fffbeb 0%, #fbbf24 65%, transparent 100%);
-  box-shadow: 0 0 10px 2px rgba(251, 191, 36, 0.75);
-  animation: tedx-tip-pulse 1.6s ease-in-out infinite;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(255, 255, 255, 0.24) 0px,
+    rgba(255, 255, 255, 0.24) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  background-size: 24px 24px;
+  animation: tedx-bar-stripes 1.1s linear infinite;
 }
 
 .capacity-bar-fill::after {
@@ -665,11 +667,11 @@ body.intro-ready .hero-stagger.d2 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -45%;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  transform: skewX(-20deg);
-  animation: tedx-bar-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  left: -40%;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+  transform: skewX(-22deg);
+  animation: tedx-bar-shimmer 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .capacity-bar-fill.is-sold-out::before,
@@ -683,14 +685,14 @@ body.intro-ready .hero-stagger.d2 {
   50% { background-position: 100% 50%; }
 }
 
-@keyframes tedx-bar-shimmer {
-  0% { left: -45%; }
-  65%, 100% { left: 120%; }
+@keyframes tedx-bar-stripes {
+  0% { background-position: 0 0; }
+  100% { background-position: 24px 0; }
 }
 
-@keyframes tedx-tip-pulse {
-  0%, 100% { opacity: 0.55; transform: scaleX(0.9); }
-  50% { opacity: 1; transform: scaleX(1.25); }
+@keyframes tedx-bar-shimmer {
+  0% { left: -40%; }
+  65%, 100% { left: 120%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
