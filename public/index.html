@@ -182,7 +182,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261217b" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261217c" />
 </head>
 <body>
   <!-- CINEMATIC OPENING ZOOM-IN TRANSITION -->
@@ -324,8 +324,55 @@
           <span style="display:inline-flex;align-items:center;gap:6px;color:#fbbf24;"><span class="live-pulse-dot" aria-hidden="true"></span> Final seats remaining</span>
           <span style="color:var(--text-muted);font-weight:600;">Filling Fast</span>
         </div>
-        <div class="capacity-bar-wrap" aria-hidden="true">
-          <div class="capacity-bar-fill" id="hero-capacity-fill" style="width:82%;"></div>
+        <div class="capacity-vfx-stage" id="capacity-vfx-stage" aria-hidden="true">
+          <div class="vfx-runner-rig" id="hero-capacity-runner" style="left:82%;">
+            <div class="vfx-speed-lines">
+              <span class="vfx-streak s1"></span>
+              <span class="vfx-streak s2"></span>
+              <span class="vfx-streak s3"></span>
+            </div>
+            <div class="vfx-sparks">
+              <span class="vfx-spark p1"></span>
+              <span class="vfx-spark p2"></span>
+              <span class="vfx-spark p3"></span>
+            </div>
+            <svg class="vfx-runner-svg" viewBox="0 0 42 30" fill="none">
+              <defs>
+                <linearGradient id="runnerGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ffffff" />
+                  <stop offset="60%" stop-color="#fde68a" />
+                  <stop offset="100%" stop-color="#ff4d6d" />
+                </linearGradient>
+              </defs>
+              <g class="vfx-runner-pose">
+                <!-- Trailing TEDx kinetic scarf/ribbon -->
+                <path class="vfx-scarf" d="M21 9 C15 7, 9 11, 3 9 C8 12, 14 10, 20 11 Z" fill="#EB0028" />
+                <!-- Back Arm -->
+                <g class="vfx-arm-back">
+                  <path d="M24 10 L19 14 L16 12" stroke="#fda4af" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                </g>
+                <!-- Back Leg -->
+                <g class="vfx-leg-back">
+                  <path d="M21 16 L15 21 L12 26" stroke="#fda4af" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                </g>
+                <!-- Torso & Head -->
+                <path d="M21 16 L24.5 9.5" stroke="url(#runnerGrad)" stroke-width="3.2" stroke-linecap="round" />
+                <circle cx="26.5" cy="6" r="2.7" fill="#ffffff" />
+                <!-- Front Leg -->
+                <g class="vfx-leg-front">
+                  <path d="M21 16 L27 19.5 L29.5 26" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                </g>
+                <!-- Front Arm -->
+                <g class="vfx-arm-front">
+                  <path d="M24 10 L29 12 L32 8.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </g>
+              </g>
+            </svg>
+          </div>
+          <div class="vfx-finish-beacon" title="Full Capacity"></div>
+          <div class="capacity-bar-wrap">
+            <div class="capacity-bar-fill" id="hero-capacity-fill" style="width:82%;"></div>
+          </div>
         </div>
         <p style="margin:0;font-size:0.76rem;color:var(--text-muted);">
           Instant QR pass via Sceene • Refreshments &amp; lunch included.
@@ -1432,6 +1479,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/js/brand.js"></script>
   <script src="/js/supabase-client.js"></script>
-  <script src="/js/booking.js?v=20261217b"></script>
+  <script src="/js/booking.js?v=20261217c"></script>
 </body>
 </html>

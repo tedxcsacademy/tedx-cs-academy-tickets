@@ -1185,9 +1185,17 @@ window.BookingApp = (() => {
     const totalBooked = Math.max(0, Number(stats.totalBooked || 0));
     const pctFilled = allSoldOut ? 100 : Math.max(12, Math.min(96, Math.round((totalBooked / totalCap) * 100)));
     const capFillEl = document.getElementById('hero-capacity-fill');
+    const capStageEl = document.getElementById('capacity-vfx-stage');
+    const capRunnerEl = document.getElementById('hero-capacity-runner');
     if (capFillEl) {
       capFillEl.style.width = `${pctFilled}%`;
       capFillEl.classList.toggle('is-sold-out', allSoldOut);
+    }
+    if (capStageEl) {
+      capStageEl.classList.toggle('is-sold-out', allSoldOut);
+    }
+    if (capRunnerEl) {
+      capRunnerEl.style.left = `${pctFilled}%`;
     }
     const scarcityMetaEl = document.getElementById('hero-scarcity-meta');
     if (scarcityMetaEl) {
