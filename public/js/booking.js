@@ -4,7 +4,7 @@ window.BookingApp = (() => {
 
   const MAX_TICKETS_PER_ACCOUNT = 5;
   // Flip FORCE_SOLD_OUT = true (or enable "Sold Out Mode" in Admin Settings) once the final pass sells
-  const FORCE_SOLD_OUT = false;
+  const FORCE_SOLD_OUT = true;
   const HOLD_DURATION_MS = 15 * 60 * 1000;
   const BOOKING_DRAFT_PREFIX = 'tedx_booking_draft_v1_';
   const BOOKING_DRAFT_MAX_AGE_MS = HOLD_DURATION_MS;
