@@ -725,10 +725,16 @@ window.AdminApp = (() => {
     const pill = document.getElementById('users-count-pill');
     if (pill) pill.textContent = list.length;
 
+    const allTickets = dashboardData?.tickets || [];
+    const totalConfirmedPasses = allTickets.filter(
+      (t) => t.status === 'VERIFIED' && getTicketSource(t) !== 'LUNCH_COUPON'
+    ).length;
+
     const totalUsers = list.length;
-    const bookedUsers = list.filter((u) => Number(u.bookings_count || 0) > 0).length;
+    const bookedUsers = list.filter((u) => Number(u.bookings_count || 0) > 0 || Number(u.active_tickets || 0) > 0).length;
     const onlySignedIn = Math.max(0, totalUsers - bookedUsers);
-    const activeHolds = list.filter((u) => u.active_hold_amount != null).length;
+    const linkedPassesTotal = list.reduce((sum, u) => sum + Number(u.active_tickets || 0), 0);
+    const unlinkedPasses = Math.max(0, totalConfirmedPasses - linkedPassesTotal);
 
     const statsRow = document.getElementById('users-stats-row');
     if (statsRow) {
@@ -739,26 +745,21 @@ window.AdminApp = (() => {
           <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Unique Google accounts</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Submitted Bookings</div>
-          <div class="stat-value" style="color:var(--green);">${bookedUsers}</div>
-          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Accounts with tickets/orders</div>
+          <div class="stat-label">Confirmed Passes</div>
+          <div class="stat-value" style="color:var(--green);">${totalConfirmedPasses}</div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${bookedUsers} Google accounts matched${unlinkedPasses > 0 ? ` • ${unlinkedPasses} non-login/guest` : ''}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Signed In Only</div>
           <div class="stat-value" style="color:var(--amber);">${onlySignedIn}</div>
-          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">No booking submitted yet</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Active Checkout Holds</div>
-          <div class="stat-value" style="color:#38bdf8;">${activeHolds}</div>
-          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Currently on Step 3 QR</div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">No pass linked to account</div>
         </div>
       `;
     }
 
     const q = (document.getElementById('users-search')?.value || '').trim().toLowerCase();
     const filtered = list.filter((u) => {
-      const hasBooking = Number(u.bookings_count || 0) > 0;
+      const hasBooking = Number(u.bookings_count || 0) > 0 || Number(u.active_tickets || 0) > 0;
       if (userFilter === 'BOOKED' && !hasBooking) return false;
       if (userFilter === 'NOT_BOOKED' && hasBooking) return false;
       if (!q) return true;
@@ -788,13 +789,12 @@ window.AdminApp = (() => {
         if (pendingBk > 0) {
           badges.push(`<span class="status-pill status-PENDING_VERIFICATION">◷ ${pendingBk} Pending</span>`);
         }
-        if (u.active_hold_amount != null) {
-          badges.push(`<span class="status-pill status-CHECKED_IN">● Step 3 Hold ${formatINR(u.active_hold_amount)}</span>`);
-        }
-        if (totalBk === 0 && u.active_hold_amount == null) {
+        if (totalBk === 0 && activeTk === 0) {
           badges.push(`<span class="status-pill" style="background:rgba(255,255,255,0.06);color:var(--text-secondary);border:1px solid var(--border-subtle);">Signed In Only</span>`);
-        } else if (verifiedBk === 0 && pendingBk === 0 && totalBk > 0) {
+        } else if (verifiedBk === 0 && pendingBk === 0 && activeTk === 0 && totalBk > 0) {
           badges.push(`<span class="status-pill status-REJECTED">✕ Rejected Booking</span>`);
+        } else if (verifiedBk === 0 && activeTk > 0) {
+          badges.push(`<span class="status-pill status-VERIFIED">✓ ${activeTk} Pass</span>`);
         }
 
         const initial = escapeHtml((u.full_name || u.email || '?').trim().charAt(0).toUpperCase());
@@ -822,7 +822,7 @@ window.AdminApp = (() => {
             <td style="font-size:0.8rem;color:#fff;white-space:nowrap;">${escapeHtml(lastSign)}</td>
             <td>
               ${
-                totalBk > 0
+                totalBk > 0 || activeTk > 0
                   ? `<button type="button" class="btn btn-secondary btn-sm" onclick="window.AdminApp.filterDatabaseByEmail('${escapeHtml(u.email)}')">View Passes →</button>`
                   : `<span style="font-size:0.78rem;color:var(--text-muted);">No passes yet</span>`
               }
@@ -838,7 +838,7 @@ window.AdminApp = (() => {
     const headers = [
       'email', 'full_name', 'provider', 'bookings_count',
       'verified_bookings', 'pending_bookings', 'active_tickets',
-      'active_hold_amount', 'created_at', 'last_sign_in_at'
+      'created_at', 'last_sign_in_at'
     ];
     const esc = (v) => {
       const s = v === null || v === undefined ? '' : String(v);
