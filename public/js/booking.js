@@ -384,6 +384,9 @@ window.BookingApp = (() => {
       SB.client.auth.onAuthStateChange((event, nextSession) => {
         if (event === 'INITIAL_SESSION') return;
         applyAuthState(nextSession?.user || null);
+        if (event === 'SIGNED_IN' && nextSession?.user && !pendingSceeneRedirect) {
+          openGuidelinesModal();
+        }
       });
 
       const [initialSession, loadedConfig] = await Promise.all([sessionPromise, configPromise]);
@@ -683,7 +686,18 @@ window.BookingApp = (() => {
     modal.setAttribute('aria-hidden', 'false');
   }
 
-  function openGuidelinesModal() {
+  const GUIDELINES_HIDE_FOREVER_KEY = 'tedx_guidelines_hide_forever_v1';
+
+  function isGuidelinesHiddenForever() {
+    try {
+      return window.localStorage?.getItem(GUIDELINES_HIDE_FOREVER_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function openGuidelinesModal(force = false) {
+    if (!force && isGuidelinesHiddenForever()) return;
     const modal = document.getElementById('guidelines-notice-modal');
     const regModal = document.getElementById('register-auth-modal');
     if (!modal || regModal?.classList.contains('open')) return;
@@ -691,16 +705,18 @@ window.BookingApp = (() => {
     modal.setAttribute('aria-hidden', 'false');
   }
 
-  function closeGuidelinesModal() {
+  function closeGuidelinesModal(dontShowAgain = false) {
     const modal = document.getElementById('guidelines-notice-modal');
     if (modal) {
       modal.classList.remove('open');
       modal.setAttribute('aria-hidden', 'true');
     }
-    try {
-      window.sessionStorage?.setItem('tedx_guidelines_popup_seen', '1');
-    } catch {
-      // ignore storage errors
+    if (dontShowAgain) {
+      try {
+        window.localStorage?.setItem(GUIDELINES_HIDE_FOREVER_KEY, '1');
+      } catch {
+        // ignore storage errors
+      }
     }
   }
 
@@ -983,6 +999,7 @@ window.BookingApp = (() => {
       clearPendingSceeneRedirect();
       if (isUserAlreadyRegistered()) {
         toast('Your Google account is already registered on tedxcsacademy.com!', 'success');
+        openGuidelinesModal();
       } else {
         toast('Signed in! Redirecting to Sceene...', 'success');
         setTimeout(() => {
@@ -2933,13 +2950,7 @@ window.BookingApp = (() => {
     };
 
     const maybeShowGuidelinesPopup = (delayMs) => {
-      let popupSeen = false;
-      try {
-        popupSeen = window.sessionStorage?.getItem('tedx_guidelines_popup_seen') === '1';
-      } catch {
-        // ignore storage access issues
-      }
-      if (!popupSeen && !pendingSceeneRedirect) {
+      if (!isGuidelinesHiddenForever() && !pendingSceeneRedirect) {
         setTimeout(() => {
           openGuidelinesModal();
         }, delayMs);
