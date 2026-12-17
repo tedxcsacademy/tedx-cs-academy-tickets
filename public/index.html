@@ -1353,6 +1353,50 @@
     </div>
   </footer>
 
+  <!-- EVENT-DAY MANDATORY GUIDELINES POPUP MODAL -->
+  <div class="modal-backdrop" id="guidelines-notice-modal" aria-hidden="true" role="dialog" aria-labelledby="guidelines-modal-title">
+    <div class="modal-box" style="max-width:740px;border-color:rgba(235,0,40,0.45);background:linear-gradient(160deg, rgba(30,10,16,0.97), rgba(14,14,20,0.99) 55%);box-shadow:0 28px 90px rgba(0,0,0,0.75);">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;">
+        <div>
+          <span class="tier-badge" style="margin-bottom:8px;">MANDATORY EVENT-DAY NOTICE • TOMORROW @ 08:15 AM</span>
+          <h3 id="guidelines-modal-title" style="margin:0;font-size:1.5rem;font-weight:900;color:#ffffff;letter-spacing:-0.02em;">
+            Event <span style="color:var(--ted-red);">Guidelines</span> &amp; Walk-In Passes
+          </h3>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.BookingApp.closeGuidelinesModal()" aria-label="Close">✕</button>
+      </div>
+
+      <div class="guidelines-grid" style="margin-top:10px;">
+        <div class="guideline-card guideline-card--alert">
+          <span class="guideline-kicker">STRICT CAMPUS RULE</span>
+          <h4 class="guideline-title">NO PHONES ALLOWED</h4>
+          <p class="guideline-desc">Mobile phones are strictly not permitted inside the venue. Carry a printed pass or check in by your full name at the desk.</p>
+        </div>
+        <div class="guideline-card">
+          <span class="guideline-kicker">DRESS CODE</span>
+          <h4 class="guideline-title">FORMALS / SEMI-FORMALS</h4>
+          <p class="guideline-desc">All attendees and students must arrive in neat <strong>formal or semi-formal</strong> attire.</p>
+        </div>
+        <div class="guideline-card">
+          <span class="guideline-kicker">CONDUCT &amp; CLEANLINESS</span>
+          <h4 class="guideline-title">DECORUM &amp; CLEAN VENUE</h4>
+          <p class="guideline-desc">Students must maintain strict auditorium decorum throughout all talks and keep CS Hall &amp; dining spaces clean.</p>
+        </div>
+        <div class="guideline-card guideline-card--walkin">
+          <span class="guideline-kicker">ON-SPOT PASSES</span>
+          <h4 class="guideline-title">WALK-IN TICKETS AVAILABLE</h4>
+          <p class="guideline-desc">Missed booking online? Limited <strong>walk-in tickets</strong> are available — register and pay directly at the <strong>Registration Desk</strong>.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:20px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" style="min-width:210px;justify-content:center;" onclick="window.BookingApp.closeGuidelinesModal()">
+          I Understand — Continue →
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- GOOGLE LOGIN GATE MODAL BEFORE SCEENE REDIRECT -->
   <div class="modal-backdrop" id="register-auth-modal" aria-hidden="true">
     <div class="modal-box" style="max-width:460px;">

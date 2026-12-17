@@ -438,9 +438,21 @@ window.BookingApp = (() => {
           if (e.target.id === 'register-auth-modal') closeRegisterAuthModal();
         });
       }
+      const guideModal = document.getElementById('guidelines-notice-modal');
+      if (guideModal && !guideModal.dataset.bound) {
+        guideModal.dataset.bound = '1';
+        guideModal.addEventListener('click', (e) => {
+          if (e.target.id === 'guidelines-notice-modal') closeGuidelinesModal();
+        });
+      }
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && document.getElementById('register-auth-modal')?.classList.contains('open')) {
-          closeRegisterAuthModal();
+        if (e.key === 'Escape') {
+          if (document.getElementById('register-auth-modal')?.classList.contains('open')) {
+            closeRegisterAuthModal();
+          }
+          if (document.getElementById('guidelines-notice-modal')?.classList.contains('open')) {
+            closeGuidelinesModal();
+          }
         }
       });
     } catch (err) {
@@ -669,6 +681,27 @@ window.BookingApp = (() => {
     }
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function openGuidelinesModal() {
+    const modal = document.getElementById('guidelines-notice-modal');
+    const regModal = document.getElementById('register-auth-modal');
+    if (!modal || regModal?.classList.contains('open')) return;
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeGuidelinesModal() {
+    const modal = document.getElementById('guidelines-notice-modal');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+    try {
+      window.sessionStorage?.setItem('tedx_guidelines_popup_seen', '1');
+    } catch {
+      // ignore storage errors
+    }
   }
 
   function closeRegisterAuthModal() {
@@ -2899,6 +2932,20 @@ window.BookingApp = (() => {
       }
     };
 
+    const maybeShowGuidelinesPopup = (delayMs) => {
+      let popupSeen = false;
+      try {
+        popupSeen = window.sessionStorage?.getItem('tedx_guidelines_popup_seen') === '1';
+      } catch {
+        // ignore storage access issues
+      }
+      if (!popupSeen && !pendingSceeneRedirect) {
+        setTimeout(() => {
+          openGuidelinesModal();
+        }, delayMs);
+      }
+    };
+
     const finishIntro = (immediate = false) => {
       if (closed) return;
       closed = true;
@@ -2906,6 +2953,7 @@ window.BookingApp = (() => {
       if (immediate) {
         if (intro) intro.style.display = 'none';
         document.body.classList.add('intro-ready');
+        maybeShowGuidelinesPopup(250);
         return;
       }
       if (intro) intro.classList.add('is-leaving');
@@ -2913,6 +2961,7 @@ window.BookingApp = (() => {
       setTimeout(() => {
         if (intro) intro.style.display = 'none';
       }, 650);
+      maybeShowGuidelinesPopup(700);
     };
 
     if (
@@ -2956,6 +3005,8 @@ window.BookingApp = (() => {
 
   return {
     handleRegisterClick,
+    openGuidelinesModal,
+    closeGuidelinesModal,
     openRegisterAuthModal,
     closeRegisterAuthModal,
     startGoogleLoginForSceene,
