@@ -3,6 +3,8 @@ window.BookingApp = (() => {
   const SB = window.TEDxSupabase;
 
   const MAX_TICKETS_PER_ACCOUNT = 5;
+  // Flip FORCE_SOLD_OUT = true (or enable "Sold Out Mode" in Admin Settings) once the final pass sells
+  const FORCE_SOLD_OUT = false;
   const HOLD_DURATION_MS = 15 * 60 * 1000;
   const BOOKING_DRAFT_PREFIX = 'tedx_booking_draft_v1_';
   const BOOKING_DRAFT_MAX_AGE_MS = HOLD_DURATION_MS;
@@ -457,6 +459,105 @@ window.BookingApp = (() => {
     return userVerifiedPaidCount > 0;
   }
 
+  function isSoldOutPreview() {
+    try {
+      return new URLSearchParams(window.location.search).get('preview_soldout') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function isEventSoldOut() {
+    if (FORCE_SOLD_OUT || isSoldOutPreview()) return true;
+    if (config?.event?.soldOut === true) return true;
+    if (config?.stats && Number(config.stats.remainingTotal) <= 0) return true;
+    return false;
+  }
+
+  function applySoldOutUi() {
+    const soldOut = isEventSoldOut();
+    const registered = isUserAlreadyRegistered();
+    const navBook = document.getElementById('nav-book-link');
+    const heroActions = document.getElementById('hero-actions-register');
+    const sceeneCard = document.getElementById('sceene-register-card');
+    const footerBook = document.getElementById('footer-book-link') || document.querySelector('footer a[href*="sceene.in"]');
+
+    if (navBook) {
+      if (!navBook.dataset.origText) navBook.dataset.origText = navBook.textContent;
+      if (soldOut && !registered) {
+        navBook.textContent = 'Sold Out';
+        navBook.classList.add('is-sold-out');
+        navBook.setAttribute('aria-disabled', 'true');
+      } else {
+        navBook.textContent = navBook.dataset.origText;
+        navBook.classList.remove('is-sold-out');
+        navBook.removeAttribute('aria-disabled');
+      }
+    }
+
+    if (footerBook) {
+      if (!footerBook.dataset.origText) footerBook.dataset.origText = footerBook.textContent;
+      if (soldOut && !registered) {
+        footerBook.textContent = 'Registration Sold Out';
+        footerBook.style.opacity = '0.65';
+      } else {
+        footerBook.textContent = footerBook.dataset.origText;
+        footerBook.style.opacity = '';
+      }
+    }
+
+    if (heroActions && !registered) {
+      if (!heroActions.dataset.origHtml) heroActions.dataset.origHtml = heroActions.innerHTML;
+      if (soldOut) {
+        heroActions.innerHTML = `
+          <button type="button" class="btn-soldout" disabled aria-disabled="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            Passes Sold Out
+          </button>
+          <a href="/ticket" class="btn btn-secondary">
+            View My E-Ticket →
+          </a>
+        `;
+      } else {
+        heroActions.innerHTML = heroActions.dataset.origHtml;
+      }
+    }
+
+    if (sceeneCard && !registered) {
+      if (!sceeneCard.dataset.origHtml) sceeneCard.dataset.origHtml = sceeneCard.innerHTML;
+      if (soldOut) {
+        sceeneCard.classList.add('is-sold-out');
+        sceeneCard.innerHTML = `
+          <span class="tier-badge" style="margin:0 auto 12px;background:rgba(239,68,68,0.18);color:#fca5a5;">REGISTRATION CLOSED • 100% CAPACITY</span>
+          <h3 style="margin:0 0 8px;font-size:1.55rem;font-weight:900;color:#ffffff;">Thank You — All Passes Are Sold Out!</h3>
+          <p style="margin:0 auto 18px;font-size:0.92rem;color:var(--text-secondary);max-width:540px;line-height:1.55;">
+            All seats for <strong>TEDx CS Academy Coimbatore Youth ("What If?")</strong> on Friday, December 18, 2026 have been claimed. Already have a pass? Access your official QR E-Ticket below.
+          </p>
+          <div class="sceene-perks-chips">
+            <span>100% Capacity Reached</span>
+            <span>Doors Open 08:15 AM IST</span>
+            <span>CS Hall, Coimbatore</span>
+          </div>
+          <div class="sceene-cta-wrap" style="flex-direction:row;justify-content:center;flex-wrap:wrap;">
+            <button type="button" class="btn-soldout" disabled aria-disabled="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              Sold Out — Registration Closed
+            </button>
+            <a href="/ticket" class="btn btn-primary" style="min-width:210px;justify-content:center;">
+              View My E-Ticket →
+            </a>
+          </div>
+          <p style="margin:14px 0 0;font-size:0.76rem;color:var(--text-muted);">
+            Online registration is closed. Please carry your QR E-Ticket &amp; valid ID at the venue desk.
+          </p>
+        `;
+      } else {
+        sceeneCard.classList.remove('is-sold-out');
+        sceeneCard.innerHTML = sceeneCard.dataset.origHtml;
+      }
+    }
+  }
+
   function applySceeneRegisteredUi() {
     const registered = isUserAlreadyRegistered();
     const navBook = document.getElementById('nav-book-link');
@@ -481,6 +582,7 @@ window.BookingApp = (() => {
     }
     if (bookSection) bookSection.style.display = registered ? 'none' : '';
     if (footerBook) footerBook.style.display = registered ? 'none' : '';
+    applySoldOutUi();
     if (config) renderTiers();
   }
 
@@ -590,6 +692,10 @@ window.BookingApp = (() => {
 
   function handleRegisterClick(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (isEventSoldOut() && !isUserAlreadyRegistered()) {
+      toast('All passes are now sold out! Already registered? Tap View My E-Ticket.');
+      return false;
+    }
     if (!currentUser) {
       openRegisterAuthModal();
       return false;
@@ -996,17 +1102,17 @@ window.BookingApp = (() => {
     const venueGatesEl = document.getElementById('venue-card-gates');
     if (venueGatesEl) venueGatesEl.textContent = ev.gatesOpen || '08:15 AM IST';
 
+    const allSoldOut = isEventSoldOut();
     const pill = document.getElementById('hero-sale-pill');
     if (pill) {
       const tiers = config.tiers || [];
       const anyOpen = tiers.some((t) => t.active !== false && getTierWindowState(t).open);
-      const allSoldOut = (stats.remainingTotal ?? 1) <= 0;
       const eb = tiers.find((t) => t.id === 'early-bird');
       const ebState = getTierWindowState(eb);
 
       if (allSoldOut) {
         pill.className = 'status-pill status-REJECTED';
-        pill.textContent = 'Sold Out';
+        pill.textContent = 'Sold Out • 100% Booked';
       } else if (ebState.open) {
         pill.className = 'status-pill status-VERIFIED';
         pill.textContent = 'Early Bird Live';
@@ -1027,20 +1133,24 @@ window.BookingApp = (() => {
 
     const totalCap = Math.max(1, Number(stats.totalCapacity || 100));
     const totalBooked = Math.max(0, Number(stats.totalBooked || 0));
-    const pctFilled = Math.max(12, Math.min(96, Math.round((totalBooked / totalCap) * 100)));
+    const pctFilled = allSoldOut ? 100 : Math.max(12, Math.min(96, Math.round((totalBooked / totalCap) * 100)));
     const capFillEl = document.getElementById('hero-capacity-fill');
-    if (capFillEl) capFillEl.style.width = `${pctFilled}%`;
+    if (capFillEl) {
+      capFillEl.style.width = `${pctFilled}%`;
+      capFillEl.classList.toggle('is-sold-out', allSoldOut);
+    }
     const scarcityMetaEl = document.getElementById('hero-scarcity-meta');
     if (scarcityMetaEl) {
-      const rem = Math.max(0, Number(stats.remainingTotal ?? 0));
+      const rem = allSoldOut ? 0 : Math.max(0, Number(stats.remainingTotal ?? 0));
       scarcityMetaEl.innerHTML =
         rem <= 0
-          ? '<span style="color:#fca5a5;">Sold Out</span><span style="color:var(--text-muted);font-weight:600;">100% Booked</span>'
+          ? '<span style="color:#fca5a5;">All Passes Sold Out</span><span style="color:var(--text-muted);font-weight:600;">100% Capacity Reached</span>'
           : rem <= 25
             ? '<span style="color:#fbbf24;">Final seats remaining</span><span style="color:var(--text-muted);font-weight:600;">Filling Fast</span>'
             : '<span style="color:var(--green);">Registration open</span><span style="color:var(--text-muted);font-weight:600;">Limited Capacity</span>';
     }
 
+    applySoldOutUi();
     renderHeroPricingSummary(config?.tiers || []);
     startCountdown(ev.dateISO || '2026-12-18');
   }
@@ -1059,25 +1169,26 @@ window.BookingApp = (() => {
   function renderHeroPricingSummary(tiers) {
     const box = document.getElementById('hero-pricing-summary');
     if (!box || !Array.isArray(tiers) || tiers.length === 0) return;
+    const allSoldOut = isEventSoldOut();
     const rows = tiers
       .filter((t) => t.active !== false)
       .map((t) => {
         const st = getTierWindowState(t);
-        const ended = st.state === 'ENDED';
+        const ended = st.state === 'ENDED' || allSoldOut;
         const priceStr = formatINR(t.price);
         const label = `${escapeHtml(t.name)}${escapeHtml(formatTierDateRange(t))}`;
         const rowClass = ended ? 'hero-price-row is-ended' : st.open ? 'hero-price-row is-active' : 'hero-price-row';
         return `
           <div class="${rowClass}">
-            <span style="color:${ended ? 'var(--text-muted)' : st.open ? '#ffffff' : 'var(--text-secondary)'};font-weight:${st.open ? '700' : '600'};">${label}</span>
-            <strong style="color:${st.open ? '#ff5d77' : ended ? 'var(--text-muted)' : '#ffffff'};${ended ? 'text-decoration:line-through;' : 'font-size:0.95rem;'}">${priceStr}</strong>
+            <span style="color:${ended ? 'var(--text-muted)' : st.open ? '#ffffff' : 'var(--text-secondary)'};font-weight:${!ended && st.open ? '700' : '600'};">${label}</span>
+            <strong style="color:${!ended && st.open ? '#ff5d77' : ended ? 'var(--text-muted)' : '#ffffff'};${ended ? 'text-decoration:line-through;' : 'font-size:0.95rem;'}">${allSoldOut && st.open ? `${priceStr} • Sold Out` : priceStr}</strong>
           </div>`;
       })
       .join('');
     box.innerHTML = `
       ${rows}
       <div style="font-size:0.72rem;color:var(--text-muted);border-top:1px dashed var(--border-subtle);padding:6px 4px 0;">
-        * Prices exclude applicable taxes &amp; platform fees.
+        ${allSoldOut ? 'Online passes are 100% sold out for this edition.' : '* Prices exclude applicable taxes &amp; platform fees.'}
       </div>`;
   }
 
@@ -1130,9 +1241,12 @@ window.BookingApp = (() => {
       return;
     }
 
+    const eventSoldOut = isEventSoldOut();
     grid.innerHTML = tiers
       .map((t) => {
-        const st = getTierWindowState(t, now);
+        const rawSt = getTierWindowState(t, now);
+        const st = eventSoldOut ? { state: 'SOLD_OUT', open: false, label: 'Sold Out' } : rawSt;
+        const isSoldOut = st.state === 'SOLD_OUT';
         const isSel = st.open && t.id === selectedTierId;
         const perksHtml = (t.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
         const origHtml =
@@ -1146,27 +1260,31 @@ window.BookingApp = (() => {
               : 'var(--green)'
             : st.state === 'UPCOMING'
               ? 'var(--amber)'
-              : 'var(--crimson)';
+              : '#fca5a5';
         const statusMarkup =
-          st.state === 'OPEN' && st.fillingFast
-            ? `<span style="display:inline-flex;align-items:center;gap:7px;color:#fbbf24;font-weight:700;"><span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast • Limited Seats</span>`
-            : `<span style="color:${statusColor};font-weight:700;">${escapeHtml(st.label)}</span>`;
+          isSoldOut
+            ? `<span style="color:#fca5a5;font-weight:700;">All seats claimed</span>`
+            : st.state === 'OPEN' && st.fillingFast
+              ? `<span style="display:inline-flex;align-items:center;gap:7px;color:#fbbf24;font-weight:700;"><span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast • Limited Seats</span>`
+              : `<span style="color:${statusColor};font-weight:700;">${escapeHtml(st.label)}</span>`;
         const rightLabel = !st.open
-          ? st.state === 'UPCOMING'
-            ? 'Coming Soon'
-            : 'Unavailable'
+          ? isSoldOut
+            ? '<span class="tier-cta-pill tier-cta-pill--soldout">Sold Out</span>'
+            : st.state === 'UPCOMING'
+              ? 'Coming Soon'
+              : 'Unavailable'
           : isUserAlreadyRegistered()
             ? '<span class="status-pill status-VERIFIED" style="font-size:0.76rem;">✓ Registered</span>'
             : '<span class="tier-cta-pill">Register Now →</span>';
         return `
-          <div class="tier-card ${isSel ? 'selected' : ''}" style="${st.open ? '' : 'opacity:0.78;'}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
+          <div class="tier-card ${isSel ? 'selected' : ''} ${isSoldOut ? 'is-sold-out' : ''}" style="${st.open || isSoldOut ? '' : 'opacity:0.78;'}" onclick="window.BookingApp.selectTier('${escapeHtml(t.id)}', true)">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
               <span class="tier-badge" style="margin-bottom:0;">${escapeHtml(t.badge || 'PASS')}${t.windowLabel ? ` • ${escapeHtml(t.windowLabel)}` : ''}</span>
-              ${st.state === 'OPEN' && st.fillingFast ? '<span class="status-pill status-PENDING_VERIFICATION" style="font-size:0.66rem;gap:5px;"><span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast</span>' : ''}
+              ${isSoldOut ? '<span class="tier-soldout-stamp">Sold Out</span>' : st.state === 'OPEN' && st.fillingFast ? '<span class="status-pill status-PENDING_VERIFICATION" style="font-size:0.66rem;gap:5px;"><span class="live-pulse-dot" aria-hidden="true"></span> Filling Fast</span>' : ''}
             </div>
             <h3 class="tier-name">${escapeHtml(t.name)}</h3>
             <div class="tier-price">${formatINR(t.price)}${origHtml} <span>/ person</span></div>
-            <div style="font-size:0.76rem;color:var(--text-muted);font-weight:600;margin:-4px 0 8px;">Without taxes • Applicable taxes &amp; platform fees extra at checkout</div>
+            <div style="font-size:0.76rem;color:var(--text-muted);font-weight:600;margin:-4px 0 8px;">${isSoldOut ? '100% of seats for this tier have been reserved' : 'Without taxes • Applicable taxes &amp; platform fees extra at checkout'}</div>
             <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(t.description || '')}</p>
             <ul class="tier-perks">${perksHtml}</ul>
             <div class="tier-footer">
@@ -1180,6 +1298,10 @@ window.BookingApp = (() => {
   }
 
   function selectTier(tierId, scrollToBooking = false) {
+    if (isEventSoldOut()) {
+      toast('All passes are now sold out! Already registered? Tap View My E-Ticket.');
+      return;
+    }
     const target = (config.tiers || []).find((t) => t.id === tierId);
     const st = getTierWindowState(target);
     if (!st.open) {

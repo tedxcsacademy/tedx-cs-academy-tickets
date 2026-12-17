@@ -4042,6 +4042,8 @@ ${themeCss}
     document.getElementById('cfg-ev-phone').value = event.contactPhone || '+91 96119 82418';
     document.getElementById('cfg-ev-capacity').value = event.totalCapacity || 100;
     document.getElementById('cfg-ev-manual').checked = event.requireManualVerification !== false;
+    const soldOutChk = document.getElementById('cfg-ev-soldout');
+    if (soldOutChk) soldOutChk.checked = event.soldOut === true;
 
     document.getElementById('cfg-outroom-enabled').checked = Boolean(outroom?.enabled);
     document.getElementById('cfg-outroom-url').value = outroom?.eventUrl || '';
@@ -4174,7 +4176,8 @@ ${themeCss}
       contactEmail: document.getElementById('cfg-ev-email').value.trim(),
       contactPhone: document.getElementById('cfg-ev-phone').value.trim(),
       totalCapacity: Number(document.getElementById('cfg-ev-capacity').value) || 100,
-      requireManualVerification: document.getElementById('cfg-ev-manual').checked
+      requireManualVerification: document.getElementById('cfg-ev-manual').checked,
+      soldOut: Boolean(document.getElementById('cfg-ev-soldout')?.checked)
     };
 
     const outroomPayload = {

@@ -920,6 +920,44 @@ body.intro-ready .hero-stagger.d2 {
   border-color: var(--ted-red);
 }
 
+.tier-card.is-sold-out {
+  opacity: 0.78;
+  cursor: not-allowed;
+  border-color: rgba(239, 68, 68, 0.28);
+  background: linear-gradient(175deg, rgba(239, 68, 68, 0.06), var(--bg-card) 60%);
+}
+
+.tier-card.is-sold-out:hover {
+  transform: none;
+  border-color: rgba(239, 68, 68, 0.36);
+}
+
+.tier-soldout-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.tier-cta-pill--soldout {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #9ca3af;
+}
+
+.tier-card.is-sold-out:hover .tier-cta-pill--soldout {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
 /* Booking Stepper Shell */
 .booking-shell {
   background: var(--bg-surface);
@@ -2564,6 +2602,101 @@ table.data-table tr:hover td {
   min-width: 240px;
   text-align: center;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.sceene-register-card.is-sold-out {
+  border-color: rgba(239, 68, 68, 0.42);
+  background: linear-gradient(165deg, rgba(42, 12, 18, 0.94), rgba(12, 12, 16, 0.98));
+}
+
+.btn-soldout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 24px;
+  border-radius: 12px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1.5px solid rgba(239, 68, 68, 0.42);
+  color: #fca5a5;
+  cursor: not-allowed;
+  opacity: 0.95;
+}
+
+.capacity-bar-fill.is-sold-out {
+  background: linear-gradient(90deg, #eb0028, #ef4444, #f59e0b);
+}
+
+.nav-link.is-sold-out {
+  color: #fca5a5;
+  opacity: 0.85;
+  cursor: default;
+}
+
+/* Event-Day Guidelines & Walk-In Notice */
+.guidelines-panel {
+  border-radius: 22px;
+  padding: 24px;
+  background: linear-gradient(160deg, rgba(235, 0, 40, 0.11), rgba(16, 16, 22, 0.96) 55%);
+  border: 1.5px solid rgba(235, 0, 40, 0.36);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+.guidelines-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.guideline-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guideline-card--alert {
+  background: rgba(235, 0, 40, 0.12);
+  border-color: rgba(235, 0, 40, 0.4);
+}
+
+.guideline-card--walkin {
+  background: rgba(16, 185, 129, 0.09);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.guideline-kicker {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ff6b84;
+}
+
+.guideline-card--walkin .guideline-kicker {
+  color: #34d399;
+}
+
+.guideline-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.guideline-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
 }
 
 .btn-google-auth {
