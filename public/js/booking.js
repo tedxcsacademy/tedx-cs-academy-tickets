@@ -3,6 +3,8 @@ window.BookingApp = (() => {
   const SB = window.TEDxSupabase;
 
   const MAX_TICKETS_PER_ACCOUNT = 5;
+  // Post-event public recap & walkthrough mode (visible to everyone without signup)
+  const POST_EVENT_RECAP = true;
   // Flip FORCE_SOLD_OUT = true (or enable "Sold Out Mode" in Admin Settings) once the final pass sells
   const FORCE_SOLD_OUT = true;
   const HOLD_DURATION_MS = 15 * 60 * 1000;
@@ -448,6 +450,13 @@ window.BookingApp = (() => {
           if (e.target.id === 'guidelines-notice-modal') closeGuidelinesModal();
         });
       }
+      const wtModal = document.getElementById('walkthrough-video-modal');
+      if (wtModal && !wtModal.dataset.bound) {
+        wtModal.dataset.bound = '1';
+        wtModal.addEventListener('click', (e) => {
+          if (e.target.id === 'walkthrough-video-modal') closeWalkthroughModal();
+        });
+      }
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           if (document.getElementById('register-auth-modal')?.classList.contains('open')) {
@@ -455,6 +464,9 @@ window.BookingApp = (() => {
           }
           if (document.getElementById('guidelines-notice-modal')?.classList.contains('open')) {
             closeGuidelinesModal();
+          }
+          if (document.getElementById('walkthrough-video-modal')?.classList.contains('open')) {
+            closeWalkthroughModal();
           }
         }
       });
@@ -490,6 +502,7 @@ window.BookingApp = (() => {
   }
 
   function applySoldOutUi() {
+    if (POST_EVENT_RECAP) return;
     const soldOut = isEventSoldOut();
     const registered = isUserAlreadyRegistered();
     const navBook = document.getElementById('nav-book-link');
@@ -574,6 +587,19 @@ window.BookingApp = (() => {
   }
 
   function applySceeneRegisteredUi() {
+    if (POST_EVENT_RECAP) {
+      const heroRegState = document.getElementById('hero-registered-state');
+      const heroRegEmail = document.getElementById('hero-reg-email');
+      const heroRegDetails = document.getElementById('hero-reg-details');
+      const registered = isUserAlreadyRegistered();
+      if (heroRegState) heroRegState.style.display = registered ? 'inline-flex' : 'none';
+      if (heroRegEmail && registered) heroRegEmail.textContent = currentUser?.email || '';
+      if (heroRegDetails && registered) {
+        const countLabel = `${userVerifiedPaidCount} pass${userVerifiedPaidCount === 1 ? '' : 'es'}`;
+        heroRegDetails.textContent = `${countLabel} recorded for Dec 18, 2026`;
+      }
+      return;
+    }
     const registered = isUserAlreadyRegistered();
     const navBook = document.getElementById('nav-book-link');
     const heroActions = document.getElementById('hero-actions-register');
@@ -697,6 +723,7 @@ window.BookingApp = (() => {
   }
 
   function openGuidelinesModal(force = false) {
+    if (POST_EVENT_RECAP && !force) return;
     if (!force && isGuidelinesHiddenForever()) return;
     const modal = document.getElementById('guidelines-notice-modal');
     const regModal = document.getElementById('register-auth-modal');
@@ -717,6 +744,34 @@ window.BookingApp = (() => {
       } catch {
         // ignore storage errors
       }
+    }
+  }
+
+  function openWalkthroughModal() {
+    const modal = document.getElementById('walkthrough-video-modal');
+    const player = document.getElementById('walkthrough-modal-player');
+    if (!modal) return;
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    if (player) {
+      player.currentTime = 0;
+      player.play().catch(() => {});
+    }
+  }
+
+  function closeWalkthroughModal() {
+    const modal = document.getElementById('walkthrough-video-modal');
+    const player = document.getElementById('walkthrough-modal-player');
+    if (player) {
+      try {
+        player.pause();
+      } catch {
+        // ignore media pause issues
+      }
+    }
+    if (modal) {
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
     }
   }
 
@@ -1105,10 +1160,12 @@ window.BookingApp = (() => {
     if (titleEl) {
       titleEl.textContent = rawTitle;
     }
-    document.getElementById('hero-theme-subtitle').textContent =
-      ev.themeSubtitle || 'The questions that change everything';
+    if (!POST_EVENT_RECAP) {
+      document.getElementById('hero-theme-subtitle').textContent =
+        ev.themeSubtitle || 'The questions that change everything';
+      document.getElementById('hero-time').textContent = ev.timeDisplay || '08:30 AM – 01:30 PM IST';
+    }
     document.getElementById('hero-date').textContent = ev.dateDisplay || 'Friday, December 18, 2026';
-    document.getElementById('hero-time').textContent = ev.timeDisplay || '08:30 AM – 01:30 PM IST';
     document.getElementById('hero-venue').textContent = ev.venueName || 'CS Hall, CS Academy Coimbatore';
     document.getElementById('footer-disclaimer').textContent = ev.disclaimer || 'x = independently organized TED event.';
     const emailStr = ev.contactEmail || 'tedxcsacademy@gmail.com';
@@ -1151,6 +1208,8 @@ window.BookingApp = (() => {
     if (venueTimeEl) venueTimeEl.textContent = ev.timeDisplay || '08:30 AM – 01:30 PM IST';
     const venueGatesEl = document.getElementById('venue-card-gates');
     if (venueGatesEl) venueGatesEl.textContent = ev.gatesOpen || '08:15 AM IST';
+
+    if (POST_EVENT_RECAP) return;
 
     const allSoldOut = isEventSoldOut();
     const pill = document.getElementById('hero-sale-pill');
@@ -1227,6 +1286,8 @@ window.BookingApp = (() => {
   function renderHeroPricingSummary(tiers) {
     const box = document.getElementById('hero-pricing-summary');
     if (!box || !Array.isArray(tiers) || tiers.length === 0) return;
+    if (POST_EVENT_RECAP) return;
+
     const allSoldOut = isEventSoldOut();
     const rows = tiers
       .filter((t) => t.active !== false)
@@ -2958,6 +3019,7 @@ window.BookingApp = (() => {
     };
 
     const maybeShowGuidelinesPopup = (delayMs) => {
+      if (POST_EVENT_RECAP) return;
       if (!isGuidelinesHiddenForever()) {
         setTimeout(() => {
           openGuidelinesModal();
@@ -3024,6 +3086,8 @@ window.BookingApp = (() => {
 
   return {
     handleRegisterClick,
+    openWalkthroughModal,
+    closeWalkthroughModal,
     openGuidelinesModal,
     closeGuidelinesModal,
     openRegisterAuthModal,
