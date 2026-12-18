@@ -509,7 +509,7 @@ body.intro-ready .hero-stagger.d2 {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 44%;
+  object-position: center center;
   opacity: 0.52;
   filter: saturate(1.08) contrast(1.06);
   transform: scale(1.04);
@@ -4977,16 +4977,16 @@ table.data-table tr:hover td {
 /* Public Event Gallery & Drone Walkthrough Section */
 .gallery-showcase-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 24px;
-  align-items: stretch;
+  align-items: center;
 }
 
 .gallery-video-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px;
+  gap: 14px;
+  padding: 20px;
   border-radius: 22px;
   background: linear-gradient(165deg, rgba(24, 24, 32, 0.96), rgba(10, 10, 14, 0.98));
   border: 1px solid rgba(235, 0, 40, 0.35);
@@ -5024,9 +5024,8 @@ table.data-table tr:hover td {
 .gallery-video-frame {
   position: relative;
   width: 100%;
-  max-width: 310px;
   margin: 0 auto;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 16 / 9;
   border-radius: 16px;
   overflow: hidden;
   background: #040406;
@@ -5152,14 +5151,14 @@ table.data-table tr:hover td {
 
 /* Fullscreen Walkthrough Lightbox Modal */
 .walkthrough-modal-box {
-  max-width: 440px;
+  max-width: 880px;
   padding: 18px;
   border-color: rgba(235, 0, 40, 0.45);
 }
 
 .walkthrough-modal-player-wrap {
   width: 100%;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 16 / 9;
   max-height: 76vh;
   margin: 0 auto;
   border-radius: 16px;
@@ -5184,7 +5183,7 @@ table.data-table tr:hover td {
 @media (max-width: 768px) {
   .hero-video-bg {
     opacity: 0.58;
-    object-position: center 42%;
+    object-position: center center;
   }
   .hero-thankyou-note {
     margin-left: auto;
